@@ -250,6 +250,11 @@
           <span>AI Ekran Algıla</span>
         </button>
 
+        <button id="liveTrackBtn" class="px-3.5 py-2.5 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/30 font-semibold text-xs sm:text-sm transition flex items-center gap-2" title="Telefonu döndürdüğünüzde TV'yi canlı takip et">
+          <i class="fa-solid fa-location-crosshairs"></i>
+          <span>Canlı Takip</span>
+        </button>
+
         <button id="focusBoxBtn" class="px-3.5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-semibold text-xs sm:text-sm transition flex items-center gap-2" title="Mavi kutunun olduğu yere zoom yap">
           <i class="fa-solid fa-bullseye"></i>
           <span class="hidden sm:inline">Kutuya Odaklan</span>
@@ -386,6 +391,7 @@
 
     const aiZoomToggleBtn = document.getElementById('aiZoomToggleBtn');
     const aiDetectBtn = document.getElementById('aiDetectBtn');
+    const liveTrackBtn = document.getElementById('liveTrackBtn');
     const focusBoxBtn = document.getElementById('focusBoxBtn');
     const resetZoomBtn = document.getElementById('resetZoomBtn');
     const pipModeBtn = document.getElementById('pipModeBtn');
@@ -443,6 +449,8 @@
     let currentZoom = 1.0;
     let panX = 0.5;
     let panY = 0.5;
+    let targetPanX = 0.5;
+    let targetPanY = 0.5;
 
     // Recording state
     let mediaRecorder = null;
@@ -687,10 +695,10 @@
       if (!cw || !ch) return;
 
       ctx.fillStyle = '#090d16';
-      ctx.fillRect(0, 0, cw, ch);
-
-      // Smoothly interpolate zoom
+      // Smoothly interpolate zoom & pan for gimbal-like tracking
       currentZoom += (targetZoom - currentZoom) * 0.14;
+      panX += (targetPanX - panX) * 0.14;
+      panY += (targetPanY - panY) * 0.14;
 
       if (isCameraReady && videoEl.readyState >= 2) {
         const vw = videoEl.videoWidth;
@@ -836,10 +844,12 @@
     });
     panXSlider.addEventListener('input', (e) => {
       panX = parseFloat(e.target.value) / 100;
+      targetPanX = panX;
       panXVal.textContent = `${e.target.value}%`;
     });
     panYSlider.addEventListener('input', (e) => {
       panY = parseFloat(e.target.value) / 100;
+      targetPanY = panY;
       panYVal.textContent = `${e.target.value}%`;
     });
 
@@ -866,6 +876,8 @@
 
       panX = Math.max(0, Math.min(1, facingMode === 'user' ? 1 - centerX : centerX));
       panY = Math.max(0, Math.min(1, centerY));
+      targetPanX = panX;
+      targetPanY = panY;
       targetZoom = Math.max(1.2, Math.min(3.0, 0.85 / Math.max(boxW, boxH)));
 
       panXSlider.value = Math.round(panX * 100);
@@ -880,11 +892,82 @@
       targetZoom = 1.0;
       panX = 0.5;
       panY = 0.5;
+      targetPanX = 0.5;
+      targetPanY = 0.5;
       panXSlider.value = 50;
       panYSlider.value = 50;
       panXVal.textContent = '50%';
       panYVal.textContent = '50%';
       syncZoomUI();
+    });
+
+    // Live AI TV Tracking (Gimbal-style auto-follow)
+    let isDetectingFrame = false;
+    async function runLiveTrackingStep() {
+      if (!isLiveTracking || !isCameraReady || isDetectingFrame || !cocoModel) return;
+      isDetectingFrame = true;
+      try {
+        const predictions = await cocoModel.detect(videoEl);
+        const tvPred = predictions.find(p => p.class === 'tv' || p.class === 'laptop' || p.class === 'monitor');
+        if (tvPred) {
+          const [x, y, w, h] = tvPred.bbox;
+          const vw = videoEl.videoWidth || 1;
+          const vh = videoEl.videoHeight || 1;
+          const normLeft = facingMode === 'user' ? (1 - (x + w) / vw) : (x / vw);
+          const normTop = y / vh;
+          const normW = w / vw;
+          const normH = h / vh;
+
+          // Keep the user's chosen box size and zoom; only track the TV center
+          const boxW = parseFloat(tvTargetBox.style.width) / 100 || 0.38;
+          const boxH = parseFloat(tvTargetBox.style.height) / 100 || 0.42;
+          const centerX = normLeft + normW / 2;
+          const centerY = normTop + normH / 2;
+
+          const newBoxLeft = Math.max(0, Math.min(1 - boxW, centerX - boxW / 2));
+          const newBoxTop = Math.max(0, Math.min(1 - boxH, centerY - boxH / 2));
+
+          tvTargetBox.style.left = `${(newBoxLeft * 100).toFixed(1)}%`;
+          tvTargetBox.style.top = `${(newBoxTop * 100).toFixed(1)}%`;
+          tvTargetBox.classList.remove('hidden');
+
+          targetPanX = Math.max(0, Math.min(1, facingMode === 'user' ? 1 - centerX : centerX));
+          targetPanY = Math.max(0, Math.min(1, centerY));
+
+          aiStatusText.textContent = `Takip Ediliyor (%${Math.round(tvPred.score * 100)})`;
+        } else {
+          aiStatusText.textContent = 'TV Aranıyor...';
+        }
+      } catch (e) {
+        // Ignore transient frame errors
+      } finally {
+        isDetectingFrame = false;
+      }
+    }
+
+    liveTrackBtn.addEventListener('click', async () => {
+      if (!isCameraReady) {
+        showToast('Önce kamerayı başlatın.', 'fa-camera', 'text-amber-400');
+        return;
+      }
+      isLiveTracking = !isLiveTracking;
+      if (isLiveTracking) {
+        liveTrackBtn.classList.add('bg-purple-500/40', 'border-purple-400', 'text-white');
+        aiStatusBadge.classList.remove('hidden');
+        aiStatusText.textContent = 'Model Yükleniyor...';
+        if (!cocoModel && window.cocoSsd) {
+          cocoModel = await cocoSsd.load();
+        }
+        aiStatusText.textContent = 'Canlı Takip Açık';
+        showToast('Canlı AI TV Takibi başlatıldı!', 'fa-location-crosshairs', 'text-purple-400');
+        trackingInterval = setInterval(runLiveTrackingStep, 220);
+      } else {
+        clearInterval(trackingInterval);
+        trackingInterval = null;
+        liveTrackBtn.classList.remove('bg-purple-500/40', 'border-purple-400', 'text-white');
+        aiStatusText.textContent = 'Takip Durduruldu';
+        showToast('Canlı AI TV Takibi kapatıldı.');
+      }
     });
 
     // AI Screen Detection (TensorFlow.js COCO-SSD)
@@ -993,4 +1076,4 @@
     };
   </script>
 </body>
-</html>
+</html> 
