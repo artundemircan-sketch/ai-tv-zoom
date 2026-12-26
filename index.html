@@ -1,1069 +1,1076 @@
 <!DOCTYPE html>
-<html lang="tr" class="dark">
+<html lang="tr">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>AI TV Zoom & Kayıt Asistanı</title>
-<!-- Tailwind CSS -->
-<script src="https://cdn.tailwindcss.com"></script>
-<!-- Google Fonts: Inter -->
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-<!-- Font Awesome Icons -->
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-<!-- TensorFlow.js & COCO-SSD Real AI Object Detection Model -->
-<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
-<style>
-* {
-box-sizing: border-box;
--webkit-tap-highlight-color: transparent;
-}
-body {
-font-family: 'Inter', sans-serif;
-background-color: #090d16;
-color: #f1f5f9;
-margin: 0;
-padding: 0;
-overflow-x: hidden;
-}
-.tv-box-glow {
-box-shadow: 0 0 18px rgba(38, 189, 226, 0.55), inset 0 0 12px rgba(38, 189, 226, 0.25);
-border: 2px solid #26bde2;
-}
-@keyframes scanLaser {
-0% { top: 0%; opacity: 0.9; }
-50% { top: 96%; opacity: 1; }
-100% { top: 0%; opacity: 0.9; }
-}
-.scan-line {
-position: absolute;
-left: 0;
-right: 0;
-height: 3px;
-background: linear-gradient(90deg, transparent, #26bde2, #38bdf8, #26bde2, transparent);
-box-shadow: 0 0 16px #26bde2, 0 0 28px #38bdf8;
-animation: scanLaser 1.2s ease-in-out infinite;
-}
-@keyframes recPulse {
-0%, 100% { opacity: 1; transform: scale(1); }
-50% { opacity: 0.4; transform: scale(0.92); }
-}
-.rec-dot {
-animation: recPulse 1.1s infinite;
-}
-input[type="range"] {
--webkit-appearance: none;
-appearance: none;
-background: #1e293b;
-height: 6px;
-border-radius: 999px;
-outline: none;
-}
-input[type="range"]::-webkit-slider-thumb {
--webkit-appearance: none;
-appearance: none;
-width: 18px;
-height: 18px;
-border-radius: 50%;
-background: #26bde2;
-cursor: pointer;
-box-shadow: 0 0 10px rgba(38, 189, 226, 0.7);
-border: 2px solid #f8fafc;
-}
-.no-scrollbar::-webkit-scrollbar { display: none; }
-.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-.resize-handle { touch-action: none; }
-@keyframes floatLogo {
-0%, 100% { transform: translateY(0px) scale(1); }
-50% { transform: translateY(-8px) scale(1.04); }
-}
-@keyframes fadeSlideUp {
-from { opacity: 0; transform: translateY(20px); }
-to { opacity: 1; transform: translateY(0); }
-}
-.welcome-float { animation: floatLogo 2.8s ease-in-out infinite; }
-.welcome-card { animation: fadeSlideUp 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-#welcomeScreen { transition: opacity 0.4s ease, transform 0.4s ease; }
-#welcomeScreen.welcome-hidden { opacity: 0; transform: scale(1.03); pointer-events: none; }
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AI TV Zoom & Kayıt Asistanı</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- TensorFlow.js & COCO-SSD for AI TV Detection -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      padding: 0;
+      background: #020617;
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow-x: hidden;
+    }
+    .welcome-hidden {
+      opacity: 0 !important;
+      pointer-events: none !important;
+      transform: scale(1.04) !important;
+    }
+    @keyframes floatLogo {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-8px); }
+    }
+    .animate-float {
+      animation: floatLogo 3s ease-in-out infinite;
+    }
+    input[type="range"] {
+      accent-color: #38bdf8;
+    }
+    #prompterScrollArea::-webkit-scrollbar {
+      width: 4px;
+    }
+    #prompterScrollArea::-webkit-scrollbar-thumb {
+      background: rgba(56, 189, 248, 0.5);
+      border-radius: 999px;
+    }
+  </style>
 </head>
-<body class="min-h-screen flex flex-col bg-[#090d16] text-slate-100 select-none">
-<!-- ANIMATED WELCOME & LOGIN SCREEN -->
-<div id="welcomeScreen" class="fixed inset-0 z-50 bg-[#090d16] flex items-center justify-center p-4">
-<div class="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(38,189,226,0.16),_transparent_55%)] pointer-events-none"></div>
-<div class="welcome-card relative w-full max-w-md bg-slate-900/90 backdrop-blur-xl border border-slate-700/80 rounded-3xl p-6 sm:p-8 shadow-2xl shadow-sky-950/40 flex flex-col items-center text-center gap-5">
-<div class="welcome-float w-20 h-20 rounded-2xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shadow-2xl shadow-sky-500/30 border border-sky-300/30">
-<i class="fa-solid fa-tv text-white text-3xl"></i>
-</div>
-<div>
-<h1 class="text-2xl font-extrabold text-white tracking-tight">AI TV Zoom & Kayıt</h1>
-<p class="text-xs sm:text-sm text-sky-400 font-medium mt-1">Yapay Zeka Destekli Sunum & Teleprompter Stüdyosu</p>
-</div>
-<div class="w-full flex flex-col gap-3 text-left mt-1">
-<div>
-<label class="text-[11px] font-semibold text-slate-400 ml-1 mb-1 block">Adınız veya Kullanıcı Adınız</label>
-<input id="welcomeNameInput" type="text" placeholder="Örn: Ahmet" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-400 transition" />
-</div>
-<div>
-<label class="text-[11px] font-semibold text-slate-400 ml-1 mb-1 block">E-posta (İsteğe Bağlı)</label>
-<input id="welcomeEmailInput" type="email" placeholder="ornek@mail.com" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-400 transition" />
-</div>
-<button id="welcomeLoginBtn" type="button" class="mt-2 w-full py-3 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold text-sm shadow-lg shadow-sky-500/25 transition flex items-center justify-center gap-2">
-<i class="fa-solid fa-right-to-bracket"></i>
-<span>Giriş Yap & Videolarımı Gör</span>
-</button>
-<button id="welcomeGuestBtn" type="button" class="w-full py-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 font-semibold text-xs border border-slate-700 transition">
-Misafir Olarak Devam Et
-</button>
-</div>
-</div>
-</div>
-<!-- TOP HEADER & COLLAPSIBLE TELEPROMPTER -->
-<header class="w-full bg-slate-900/90 backdrop-blur-md border-b border-slate-800 sticky top-0 z-40">
-<div class="max-w-5xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
-<div class="flex items-center gap-2.5">
-<div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
-<i class="fa-solid fa-tv text-white text-sm"></i>
-</div>
-<div>
-<h1 class="text-sm sm:text-base font-bold leading-tight text-white">AI TV Zoom & Kayıt</h1>
-<p class="text-[11px] text-sky-400 font-medium leading-tight">Sunum & Teleprompter Asistanı</p>
-</div>
-</div>
-<div class="flex items-center gap-2">
-<span id="aiStatusBadge" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-800 text-slate-400 border border-slate-700">
-<i class="fa-solid fa-wand-magic-sparkles text-[10px]"></i>
-<span id="aiStatusText">AI Beklemede</span>
-</span>
-<span id="recBadge" class="hidden items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-red-500/20 text-red-400 border border-red-500/40">
-<span class="w-2 h-2 rounded-full bg-red-500 rec-dot"></span>
-<span id="recTimer">REC 00:00</span>
-</span>
-<select id="langSelect" class="bg-slate-800 text-slate-200 border border-slate-700 rounded-xl px-2 py-1.5 text-[11px] font-semibold focus:outline-none focus:border-sky-400 cursor-pointer">
-<option value="tr">TR</option>
-<option value="en">EN</option>
-<option value="de">DE</option>
-</select>
-<button id="authBtn" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 text-xs font-semibold transition flex items-center gap-1.5">
-<i class="fa-solid fa-user"></i>
-<span id="authBtnText">Giriş Yap</span>
-</button>
-<button id="togglePrompterBtn" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-sky-300 border border-slate-700 transition flex items-center gap-1.5">
-<i class="fa-solid fa-glasses"></i>
-<span data-i18n="prompter">Prompter</span>
-</button>
-</div>
-</div>
-<!-- Collapsible Teleprompter Bar -->
-<div id="teleprompterBar" class="hidden border-t border-slate-800 bg-slate-950/95">
-<div class="max-w-5xl mx-auto px-4 py-2.5">
-<div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-<span class="text-[11px] font-semibold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
-<i class="fa-solid fa-glasses"></i> <span data-i18n="prompterTitle">Konuşma Metni (Prompter)</span>
-</span>
-<div class="flex flex-wrap items-center gap-2">
-<div class="flex items-center gap-1.5 bg-slate-900 border border-slate-800 rounded-lg px-2 py-1 text-[10px] text-slate-300">
-<i class="fa-solid fa-gauge-high text-sky-400"></i>
-<input id="prompterSpeedSlider" type="range" min="1" max="5" step="1" value="2" class="w-14" title="Kaydırma Hızı" />
-</div>
-<div class="flex items-center gap-1.5 bg-slate-900 border border-slate-800 rounded-lg px-2 py-1 text-[10px] text-slate-300">
-<i class="fa-solid fa-text-height text-sky-400"></i>
-<input id="prompterSizeSlider" type="range" min="13" max="28" step="1" value="15" class="w-14" title="Yazı Boyutu" />
-</div>
-<button id="prompterEditBtn" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 text-[11px] font-semibold transition flex items-center gap-1">
-<i class="fa-solid fa-pen-to-square text-[10px]"></i> <span data-i18n="editText">Metni Düzenle</span>
-</button>
-<button id="prompterAutoScrollBtn" type="button" class="px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 hover:bg-sky-500/30 text-[11px] font-semibold transition flex items-center gap-1">
-<i class="fa-solid fa-play text-[9px]"></i> <span data-i18n="autoScroll">Otomatik Kaydır</span>
-</button>
-<button id="prompterResetBtn" type="button" class="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 text-[11px] font-semibold transition" title="Başa Dön">
-<i class="fa-solid fa-rotate-left"></i>
-</button>
-</div>
-</div>
-<div id="prompterScrollBox" class="h-24 overflow-y-auto no-scrollbar rounded-xl bg-slate-900/80 border border-slate-800 p-3 text-sm sm:text-base leading-relaxed text-slate-100 font-medium whitespace-pre-wrap">
-<p class="mb-3"><span class="text-sky-400 font-bold">[Folie 1]</span> Hallo zusammen! Heute spreche ich über das Ziel Nummer 6 der SDGs: <strong>Sauberes Wasser und Sanitäreinrichtungen.</strong></p>
-<p class="mb-3"><span class="text-sky-400 font-bold">[Folie 2]</span> Warum ist dieses Thema so wichtig? Wasser ist Leben. Ohne sauberes Wasser gibt es keine Gesundheit.</p>
-<p class="mb-1"><span class="text-sky-400 font-bold">[Folie 3]</span> Schützen wir gemeinsam unser Wasser. Vielen Dank fürs Zuhören!</p>
-</div>
-<textarea id="prompterTextarea" class="hidden w-full h-28 rounded-xl bg-slate-900 border border-emerald-500/50 p-3 text-sm sm:text-base leading-relaxed text-slate-100 font-medium focus:outline-none focus:border-emerald-400 resize-none" placeholder="Kendi konuşma metninizi buraya yapıştırın veya yazın..."></textarea>
-</div>
-</div>
-</header>
-<!-- MAIN STUDIO VIEWPORT -->
-<main class="flex-1 w-full max-w-5xl mx-auto px-3 sm:px-4 py-3 flex flex-col gap-3">
-<div id="stageWrapper" class="relative w-full aspect-video bg-slate-950 rounded-2xl overflow-hidden border border-slate-800 shadow-2xl shadow-black/60">
-<video id="cameraVideo" autoplay playsinline muted class="hidden"></video>
-<img id="slideOverlayImg" class="hidden" alt="Yüklenen Slayt" />
-<canvas id="outputCanvas" class="w-full h-full block object-cover"></canvas>
-<div id="cameraPlaceholder" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/95 p-6 text-center z-20">
-<div class="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center mb-4 text-sky-400">
-<i class="fa-solid fa-video text-2xl"></i>
-</div>
-<h2 class="text-lg font-bold text-white mb-1">Kameraya Erişim İzni Gerekli</h2>
-<p class="text-xs sm:text-sm text-slate-400 max-w-md mb-5">
-Sunumunuzu kaydetmek ve yapay zeka ile televizyon ekranını büyütmek için kamerayı başlatın.
-</p>
-<button id="startCameraBtn" type="button" class="px-5 py-3 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-semibold text-sm shadow-lg shadow-sky-500/25 transition flex items-center gap-2">
-<i class="fa-solid fa-camera"></i>
-<span>Kamerayı Başlat</span>
-</button>
-</div>
-<div id="scanOverlay" class="hidden absolute inset-0 bg-sky-500/5 pointer-events-none z-10">
-<div class="scan-line"></div>
-<div class="absolute top-3 left-3 px-3 py-1 rounded-full bg-sky-500/90 text-slate-950 text-xs font-bold flex items-center gap-1.5 shadow-lg">
-<i class="fa-solid fa-radar fa-spin"></i>
-AI Televizyon Ekranı Taranıyor...
-</div>
-</div>
-<div id="tvTargetBox" class="hidden absolute rounded-xl tv-box-glow cursor-move z-10" style="left: 52%; top: 14%; width: 38%; height: 42%;">
-<div class="absolute -top-6 left-0 px-2 py-0.5 rounded-t-md bg-sky-400 text-slate-950 text-[10px] font-extrabold tracking-wide uppercase flex items-center gap-1 whitespace-nowrap">
-<i class="fa-solid fa-lock text-[9px]"></i> AI TV Alanı
-</div>
-<div class="w-3 h-3 border-t-2 border-l-2 border-white absolute top-1 left-1 pointer-events-none"></div>
-<div class="w-3 h-3 border-t-2 border-r-2 border-white absolute top-1 right-1 pointer-events-none"></div>
-<div class="w-3 h-3 border-b-2 border-l-2 border-white absolute bottom-1 left-1 pointer-events-none"></div>
-<div id="tvResizeHandle" class="resize-handle w-6 h-6 bg-sky-400 rounded-tl-lg rounded-br-lg absolute -bottom-1 -right-1 flex items-center justify-center text-slate-950 cursor-nwse-resize shadow-md">
-<i class="fa-solid fa-up-right-and-down-left-from-center text-[10px] rotate-90"></i>
-</div>
-</div>
-<button id="switchCameraBtn" type="button" class="absolute top-3 right-3 z-20 w-10 h-10 rounded-full bg-slate-900/75 hover:bg-slate-800/90 backdrop-blur-md text-white border border-slate-700/70 flex items-center justify-center transition shadow-lg" title="Kamerayı Değiştir (Ön/Arka)">
-<i class="fa-solid fa-camera-rotate text-sm"></i>
-</button>
-<div id="zoomLevelOverlay" class="hidden absolute bottom-3 left-3 z-20 px-2.5 py-1 rounded-lg bg-slate-900/80 backdrop-blur-md border border-sky-500/40 text-sky-300 text-xs font-bold">
-Zoom: <span id="zoomBadgeText">1.0x</span>
-</div>
-<div id="countdownOverlay" class="hidden absolute inset-0 z-30 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center">
-<span id="countdownText" class="text-8xl font-extrabold text-white drop-shadow-[0_0_25px_rgba(38,189,226,0.9)]">3</span>
-</div>
-</div>
-<!-- PRIMARY CONTROLS -->
-<div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
-<div class="flex items-center gap-2.5">
-<button id="recordBtn" type="button" disabled class="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 disabled:bg-slate-700 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-bold text-sm transition flex items-center gap-2 shadow-lg shadow-red-600/20">
-<i id="recordBtnIcon" class="fa-solid fa-circle text-xs"></i>
-<span id="recordBtnText">Kaydı Başlat</span>
-</button>
-<button id="aiZoomToggleBtn" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold text-xs sm:text-sm transition flex items-center gap-2">
-<i class="fa-solid fa-expand text-sky-400"></i>
-<span>AI TV Büyütme</span>
-</button>
-</div>
-<div class="flex items-center gap-2 flex-wrap">
-<button id="aiDetectBtn" type="button" class="px-3.5 py-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 font-semibold text-xs sm:text-sm transition flex items-center gap-2">
-<i class="fa-solid fa-crosshairs"></i>
-<span>AI Ekran Algıla</span>
-</button>
-<button id="liveTrackBtn" type="button" class="px-3.5 py-2.5 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/30 font-semibold text-xs sm:text-sm transition flex items-center gap-2">
-<i class="fa-solid fa-location-crosshairs"></i>
-<span>Canlı Takip</span>
-</button>
-<button id="focusBoxBtn" type="button" class="px-3.5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-semibold text-xs sm:text-sm transition flex items-center gap-2">
-<i class="fa-solid fa-bullseye"></i>
-<span class="hidden sm:inline">Kutuya Odaklan</span>
-</button>
-<button id="resetZoomBtn" type="button" class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 font-semibold text-xs sm:text-sm transition" title="Zoom'u Sıfırla (1.0x)">
-<i class="fa-solid fa-rotate-left"></i>
-</button>
-<button id="pipModeBtn" type="button" class="px-3.5 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-semibold text-xs sm:text-sm transition flex items-center gap-2">
-<i class="fa-solid fa-window-restore"></i>
-<span class="hidden sm:inline">PiP Modu</span>
-</button>
-<label for="slideFileInput" class="cursor-pointer px-3.5 py-2.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 font-semibold text-xs sm:text-sm transition flex items-center gap-2">
-<i class="fa-solid fa-images"></i>
-<span>Slayt Bindir</span>
-</label>
-<input id="slideFileInput" type="file" accept="image/*" multiple class="hidden" />
-<div id="slideNavControls" class="hidden flex items-center gap-1.5 bg-slate-800/90 border border-indigo-500/30 rounded-xl px-2 py-1.5">
-<button id="prevSlideBtn" type="button" class="w-7 h-7 rounded-lg bg-slate-700 hover:bg-indigo-500 text-white flex items-center justify-center text-xs transition">
-<i class="fa-solid fa-chevron-left"></i>
-</button>
-<span id="slideCounter" class="text-xs font-bold text-indigo-300 px-1.5">1 / 1</span>
-<button id="nextSlideBtn" type="button" class="w-7 h-7 rounded-lg bg-slate-700 hover:bg-indigo-500 text-white flex items-center justify-center text-xs transition">
-<i class="fa-solid fa-chevron-right"></i>
-</button>
-</div>
-<button id="clearSlideBtn" type="button" class="hidden px-2.5 py-2.5 rounded-xl bg-slate-800 hover:bg-red-500/20 text-slate-400 hover:text-red-400 border border-slate-700 text-xs transition">
-<i class="fa-solid fa-trash-can"></i>
-</button>
-</div>
-</div>
-<!-- ZOOM & PAN PANEL -->
-<div id="zoomControlsPanel" class="bg-slate-900/80 border border-slate-800 rounded-2xl p-3 sm:p-4 grid grid-cols-1 md:grid-cols-3 gap-4">
-<div class="flex flex-col gap-2">
-<div class="flex items-center justify-between text-xs font-semibold">
-<span class="text-slate-300 flex items-center gap-1.5"><i class="fa-solid fa-magnifying-glass-plus text-sky-400"></i> TV Yakınlaştırma (Zoom)</span>
-<span id="zoomSliderVal" class="text-sky-400 font-bold">1.0x</span>
-</div>
-<input id="zoomSlider" type="range" min="1.0" max="3.0" step="0.05" value="1.0" class="w-full" />
-</div>
-<div class="flex flex-col gap-2">
-<div class="flex items-center justify-between text-xs font-semibold">
-<span class="text-slate-300 flex items-center gap-1.5"><i class="fa-solid fa-arrows-left-right text-sky-400"></i> Yatay Odak (X)</span>
-<span id="panXVal" class="text-slate-400">50%</span>
-</div>
-<input id="panXSlider" type="range" min="0" max="100" step="1" value="50" class="w-full" />
-</div>
-<div class="flex flex-col gap-2">
-<div class="flex items-center justify-between text-xs font-semibold">
-<span class="text-slate-300 flex items-center gap-1.5"><i class="fa-solid fa-arrows-up-down text-sky-400"></i> Dikey Odak (Y)</span>
-<span id="panYVal" class="text-slate-400">50%</span>
-</div>
-<input id="panYSlider" type="range" min="0" max="100" step="1" value="50" class="w-full" />
-</div>
-</div>
-</main>
-<!-- RECORDING PREVIEW MODAL -->
-<div id="previewModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-<div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full overflow-hidden shadow-2xl">
-<div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between">
-<h3 class="text-base font-bold text-white flex items-center gap-2">
-<i class="fa-solid fa-circle-check text-emerald-400"></i> Kayıt Tamamlandı
-</h3>
-<button id="closeModalBtn" type="button" class="text-slate-400 hover:text-white p-1">
-<i class="fa-solid fa-xmark text-lg"></i>
-</button>
-</div>
-<div class="p-4 bg-slate-950">
-<video id="recordedVideoPreview" controls playsinline class="w-full rounded-xl max-h-[55vh] bg-black"></video>
-</div>
-<div class="px-5 py-4 border-t border-slate-800 flex flex-wrap items-center justify-end gap-3">
-<button id="discardVideoBtn" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-semibold transition">Sil & Kapat</button>
-<button id="shareVideoBtn" type="button" class="hidden px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold transition flex items-center gap-2">
-<i class="fa-solid fa-share-nodes"></i><span>Paylaş</span>
-</button>
-<a id="downloadVideoLink" download="AI_TV_Sunum_Kaydi.webm" class="px-5 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white text-sm font-bold transition flex items-center gap-2">
-<i class="fa-solid fa-download"></i><span>Videoyu İndir</span>
-</a>
-</div>
-</div>
-</div>
-<!-- USER AUTH / VIDEOS LIBRARY MODAL -->
-<div id="authModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-<div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full overflow-hidden shadow-2xl">
-<div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between">
-<h3 class="text-base font-bold text-white flex items-center gap-2">
-<i class="fa-solid fa-user-circle text-indigo-400"></i> <span>Hesabım & Videolarım</span>
-</h3>
-<button id="closeAuthModalBtn" type="button" class="text-slate-400 hover:text-white p-1">
-<i class="fa-solid fa-xmark text-lg"></i>
-</button>
-</div>
-<div class="p-5 flex flex-col gap-4">
-<div id="authLoggedOutView" class="flex flex-col gap-3">
-<p class="text-xs text-slate-300 leading-relaxed">Oturum açarak kendi videolarınızı görebilir ve filigransız kayıt (Pro Demo) özelliğini deneyebilirsiniz.</p>
-<input id="authNameInput" type="text" placeholder="Adınız veya Kullanıcı Adınız" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-400" />
-<input id="authEmailInput" type="email" placeholder="E-posta adresiniz" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-400" />
-<button id="authSubmitBtn" type="button" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 hover:from-indigo-400 hover:to-sky-400 text-white font-bold text-sm transition shadow-lg">Giriş Yap / Üye Ol</button>
-</div>
-<div id="authLoggedInView" class="hidden flex flex-col gap-3">
-<div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between">
-<div>
-<p id="profileName" class="text-sm font-bold text-white">Kullanıcı</p>
-<p id="profileEmail" class="text-xs text-slate-400">ornek@mail.com</p>
-</div>
-<span id="planBadge" class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-slate-800 text-slate-300 border border-slate-700">ÜCRETSİZ</span>
-</div>
-<label class="flex items-center justify-between p-3 rounded-xl bg-slate-800/60 border border-slate-700 cursor-pointer">
-<span class="text-xs font-semibold text-slate-200 flex items-center gap-2"><i class="fa-solid fa-crown text-amber-400"></i> Filigranı Kaldır (Pro Demo)</span>
-<input id="proToggleCheckbox" type="checkbox" class="w-4 h-4 accent-sky-400" />
-</label>
-<div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-col gap-1.5">
-<div class="flex items-center justify-between text-[11px] font-semibold">
-<span class="text-slate-300 flex items-center gap-1.5"><i class="fa-solid fa-hard-drive text-sky-400"></i> Depolama Alanı</span>
-<span id="storageQuotaText" class="text-sky-400">0.0 / 10.0 MB</span>
-</div>
-<div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
-<div id="storageBarFill" class="h-full bg-sky-500 transition-all duration-300" style="width: 0%;"></div>
-</div>
-</div>
-<div class="flex flex-col gap-2">
-<span class="text-xs font-bold text-slate-200 flex items-center gap-1.5"><i class="fa-solid fa-film text-indigo-400"></i> Çektiğim Videolar</span>
-<div id="savedVideosList" class="max-h-40 overflow-y-auto flex flex-col gap-2 pr-1">
-<p class="text-[11px] text-slate-500 text-center py-3">Henüz kaydedilmiş video yok.</p>
-</div>
-</div>
-<button id="logoutBtn" type="button" class="w-full py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 text-red-400 border border-red-500/30 text-xs font-bold transition">Çıkış Yap</button>
-</div>
-</div>
-</div>
-</div>
-<!-- TOAST -->
-<div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-800 border border-sky-500/40 text-white text-xs sm:text-sm font-semibold shadow-2xl flex items-center gap-2">
-<i id="toastIcon" class="fa-solid fa-circle-info text-sky-400"></i>
-<span id="toastMsg">Bilgi</span>
-</div>
-<script>
-// =========================================================================
-// I18N & TOAST HELPER
-// =========================================================================
-const i18n = {
-tr: { login: 'Giriş Yap', prompter: 'Prompter', prompterTitle: 'Konuşma Metni (Prompter)', editText: 'Metni Düzenle', autoScroll: 'Otomatik Kaydır' },
-en: { login: 'Sign In', prompter: 'Prompter', prompterTitle: 'Teleprompter Script', editText: 'Edit Text', autoScroll: 'Auto Scroll' },
-de: { login: 'Anmelden', prompter: 'Prompter', prompterTitle: 'Sprechtext (Prompter)', editText: 'Text bearbeiten', autoScroll: 'Auto-Scroll' }
-};
-let toastTimeout = null;
-function showToast(msg, icon = 'fa-circle-info', colorClass = 'text-sky-400') {
-const toast = document.getElementById('toast');
-const toastIcon = document.getElementById('toastIcon');
-const toastMsg = document.getElementById('toastMsg');
-toastMsg.textContent = msg;
-toastIcon.className = ⁠fa-solid ${icon} ${colorClass}⁠;
-toast.classList.remove('hidden');
-clearTimeout(toastTimeout);
-toastTimeout = setTimeout(() => toast.classList.add('hidden'), 3000);
-}
-// =========================================================================
-// DOM ELEMENTS & STATE
-// =========================================================================
-const videoEl = document.getElementById('cameraVideo');
-const canvasEl = document.getElementById('outputCanvas');
-const ctx = canvasEl.getContext('2d');
-const stageWrapper = document.getElementById('stageWrapper');
-const cameraPlaceholder = document.getElementById('cameraPlaceholder');
-const startCameraBtn = document.getElementById('startCameraBtn');
-const switchCameraBtn = document.getElementById('switchCameraBtn');
-const recordBtn = document.getElementById('recordBtn');
-const recordBtnIcon = document.getElementById('recordBtnIcon');
-const recordBtnText = document.getElementById('recordBtnText');
-const recBadge = document.getElementById('recBadge');
-const recTimer = document.getElementById('recTimer');
-const aiZoomToggleBtn = document.getElementById('aiZoomToggleBtn');
-const aiDetectBtn = document.getElementById('aiDetectBtn');
-const liveTrackBtn = document.getElementById('liveTrackBtn');
-const focusBoxBtn = document.getElementById('focusBoxBtn');
-const resetZoomBtn = document.getElementById('resetZoomBtn');
-const pipModeBtn = document.getElementById('pipModeBtn');
-const countdownOverlay = document.getElementById('countdownOverlay');
-const countdownText = document.getElementById('countdownText');
-const aiStatusText = document.getElementById('aiStatusText');
-const scanOverlay = document.getElementById('scanOverlay');
-const tvTargetBox = document.getElementById('tvTargetBox');
-const tvResizeHandle = document.getElementById('tvResizeHandle');
-const zoomSlider = document.getElementById('zoomSlider');
-const zoomSliderVal = document.getElementById('zoomSliderVal');
-const zoomLevelOverlay = document.getElementById('zoomLevelOverlay');
-const zoomBadgeText = document.getElementById('zoomBadgeText');
-const panXSlider = document.getElementById('panXSlider');
-const panXVal = document.getElementById('panXVal');
-const panYSlider = document.getElementById('panYSlider');
-const panYVal = document.getElementById('panYVal');
-const slideFileInput = document.getElementById('slideFileInput');
-const slideOverlayImg = document.getElementById('slideOverlayImg');
-const clearSlideBtn = document.getElementById('clearSlideBtn');
-const slideNavControls = document.getElementById('slideNavControls');
-const prevSlideBtn = document.getElementById('prevSlideBtn');
-const nextSlideBtn = document.getElementById('nextSlideBtn');
-const slideCounter = document.getElementById('slideCounter');
-const togglePrompterBtn = document.getElementById('togglePrompterBtn');
-const teleprompterBar = document.getElementById('teleprompterBar');
-const prompterAutoScrollBtn = document.getElementById('prompterAutoScrollBtn');
-const prompterResetBtn = document.getElementById('prompterResetBtn');
-const prompterEditBtn = document.getElementById('prompterEditBtn');
-const prompterScrollBox = document.getElementById('prompterScrollBox');
-const prompterTextarea = document.getElementById('prompterTextarea');
-const prompterSpeedSlider = document.getElementById('prompterSpeedSlider');
-const prompterSizeSlider = document.getElementById('prompterSizeSlider');
-const langSelect = document.getElementById('langSelect');
-const previewModal = document.getElementById('previewModal');
-const closeModalBtn = document.getElementById('closeModalBtn');
-const discardVideoBtn = document.getElementById('discardVideoBtn');
-const shareVideoBtn = document.getElementById('shareVideoBtn');
-const recordedVideoPreview = document.getElementById('recordedVideoPreview');
-const downloadVideoLink = document.getElementById('downloadVideoLink');
-const authBtn = document.getElementById('authBtn');
-const authBtnText = document.getElementById('authBtnText');
-const authModal = document.getElementById('authModal');
-const closeAuthModalBtn = document.getElementById('closeAuthModalBtn');
-const authLoggedOutView = document.getElementById('authLoggedOutView');
-const authLoggedInView = document.getElementById('authLoggedInView');
-const authNameInput = document.getElementById('authNameInput');
-const authEmailInput = document.getElementById('authEmailInput');
-const authSubmitBtn = document.getElementById('authSubmitBtn');
-const profileName = document.getElementById('profileName');
-const profileEmail = document.getElementById('profileEmail');
-const planBadge = document.getElementById('planBadge');
-const proToggleCheckbox = document.getElementById('proToggleCheckbox');
-const storageQuotaText = document.getElementById('storageQuotaText');
-const storageBarFill = document.getElementById('storageBarFill');
-const savedVideosList = document.getElementById('savedVideosList');
-const logoutBtn = document.getElementById('logoutBtn');
-const welcomeScreen = document.getElementById('welcomeScreen');
-const welcomeNameInput = document.getElementById('welcomeNameInput');
-const welcomeEmailInput = document.getElementById('welcomeEmailInput');
-const welcomeLoginBtn = document.getElementById('welcomeLoginBtn');
-const welcomeGuestBtn = document.getElementById('welcomeGuestBtn');
-let currentStream = null;
-let facingMode = 'user';
-let isRecording = false;
-let mediaRecorder = null;
-let recordedChunks = [];
-let recInterval = null;
-let recSeconds = 0;
-let lastRecordedBlob = null;
-let isAiZoomActive = false;
-let isPipActive = false;
-let isLiveTracking = false;
-let liveTrackTimer = null;
-let cocoModel = null;
-let currentZoom = 1.0;
-let panX = 0.5;
-let panY = 0.5;
-let targetPanX = 0.5;
-let targetPanY = 0.5;
-let slides = [];
-let currentSlideIdx = 0;
-let isPrompterScrolling = false;
-let prompterInterval = null;
-let isEditingPrompter = false;
-let isProUser = false;
-const userVideosMap = {};
-const FREE_STORAGE_LIMIT_MB = 10;
-const PRO_STORAGE_LIMIT_MB = 50;
-// =========================================================================
-// AUTH & USER VIDEO LIBRARY
-// =========================================================================
-function getCurrentUserKey() {
-const savedUser = JSON.parse(localStorage.getItem('ai_tv_user') || 'null');
-return savedUser ? (savedUser.email || savedUser.name) : 'guest';
-}
-function renderSavedVideos() {
-const key = getCurrentUserKey();
-const videos = userVideosMap[key] || [];
-const limitMb = isProUser ? PRO_STORAGE_LIMIT_MB : FREE_STORAGE_LIMIT_MB;
-const usedBytes = videos.reduce((acc, v) => acc + v.size, 0);
-const usedMb = usedBytes / (1024 * 1024);
-const pct = Math.min(100, (usedMb / limitMb) * 100);
-storageQuotaText.textContent = ⁠${usedMb.toFixed(1)} / ${limitMb.toFixed(1)} MB⁠;
-storageBarFill.style.width = ⁠${pct.toFixed(1)}%⁠;
-storageBarFill.className = pct >= 90
-? 'h-full bg-red-500 transition-all duration-300'
-: pct >= 65
-? 'h-full bg-amber-400 transition-all duration-300'
-: 'h-full bg-sky-500 transition-all duration-300';
-if (videos.length === 0) {
-savedVideosList.innerHTML = '<p class="text-[11px] text-slate-500 text-center py-3">Henüz kaydedilmiş video yok.</p>';
-return;
-}
-savedVideosList.innerHTML = '';
-videos.forEach((v, idx) => {
-const row = document.createElement('div');
-row.className = 'flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-950 border border-slate-800';
-const mb = (v.size / (1024 * 1024)).toFixed(2);
-row.innerHTML = ⁠<div class="min-w-0 flex-1"> <p class="text-[11px] font-bold text-slate-200 truncate">${v.name}</p> <p class="text-[10px] text-slate-400">${v.date} • ${mb} MB</p> </div> <div class="flex items-center gap-1.5"> <button type="button" data-play="${idx}" class="px-2 py-1 rounded bg-sky-500/20 text-sky-300 hover:bg-sky-500/30 text-[10px] font-bold"><i class="fa-solid fa-play"></i></button> <button type="button" data-del="${idx}" class="px-2 py-1 rounded bg-red-500/15 text-red-400 hover:bg-red-500/25 text-[10px] font-bold"><i class="fa-solid fa-trash"></i></button> </div>⁠;
-row.querySelector(⁠[data-play="${idx}"]⁠).addEventListener('click', () => {
-lastRecordedBlob = v.blob;
-recordedVideoPreview.src = v.url;
-downloadVideoLink.href = v.url;
-if (navigator.share) shareVideoBtn.classList.remove('hidden');
-authModal.classList.add('hidden');
-previewModal.classList.remove('hidden');
-});
-row.querySelector(⁠[data-del="${idx}"]⁠).addEventListener('click', () => {
-URL.revokeObjectURL(v.url);
-videos.splice(idx, 1);
-renderSavedVideos();
-showToast('Video silindi, depolama alanı açıldı.');
-});
-savedVideosList.appendChild(row);
-});
-}
-function refreshAuthUI() {
-const savedUser = JSON.parse(localStorage.getItem('ai_tv_user') || 'null');
-isProUser = localStorage.getItem('ai_tv_is_pro') === 'true';
-proToggleCheckbox.checked = isProUser;
-planBadge.textContent = isProUser ? 'PRO ÜYE' : 'ÜCRETSİZ';
-planBadge.className = isProUser
-? 'px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40'
-: 'px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-slate-800 text-slate-300 border border-slate-700';
-if (savedUser) {
-authBtnText.textContent = savedUser.name;
-profileName.textContent = savedUser.name;
-profileEmail.textContent = savedUser.email;
-authLoggedOutView.classList.add('hidden');
-authLoggedInView.classList.remove('hidden');
-renderSavedVideos();
-} else {
-authBtnText.textContent = (i18n[langSelect.value] || i18n.tr).login;
-authLoggedOutView.classList.remove('hidden');
-authLoggedInView.classList.add('hidden');
-}
-}
-function dismissWelcomeScreen() {
-welcomeScreen.classList.add('welcome-hidden');
-setTimeout(() => welcomeScreen.classList.add('hidden'), 420);
-}
-welcomeLoginBtn.addEventListener('click', () => {
-const name = welcomeNameInput.value.trim() || 'Kullanıcı';
-const email = welcomeEmailInput.value.trim() || 'kullanici@aitvzoom.app';
-localStorage.setItem('ai_tv_user', JSON.stringify({ name, email }));
-refreshAuthUI();
-dismissWelcomeScreen();
-authModal.classList.remove('hidden'); // Giriş yapınca doğrudan kendi videolarını görsün
-showToast(⁠Hoş geldin, ${name}!⁠, 'fa-circle-check', 'text-emerald-400');
-});
-welcomeGuestBtn.addEventListener('click', () => {
-dismissWelcomeScreen();
-showToast('Misafir modunda başlatıldı.', 'fa-user', 'text-sky-400');
-});
-authBtn.addEventListener('click', () => authModal.classList.remove('hidden'));
-closeAuthModalBtn.addEventListener('click', () => authModal.classList.add('hidden'));
-authSubmitBtn.addEventListener('click', () => {
-const name = authNameInput.value.trim() || 'Kullanıcı';
-const email = authEmailInput.value.trim() || 'kullanici@aitvzoom.app';
-localStorage.setItem('ai_tv_user', JSON.stringify({ name, email }));
-refreshAuthUI();
-showToast(⁠Hoş geldin, ${name}!⁠, 'fa-circle-check', 'text-emerald-400');
-});
-proToggleCheckbox.addEventListener('change', (e) => {
-isProUser = e.target.checked;
-localStorage.setItem('ai_tv_is_pro', String(isProUser));
-refreshAuthUI();
-showToast(isProUser ? 'Filigran kaldırıldı (Pro aktif)' : 'Ücretsiz mod aktif (Filigran görünür)', 'fa-crown', 'text-amber-400');
-});
-logoutBtn.addEventListener('click', () => {
-localStorage.removeItem('ai_tv_user');
-refreshAuthUI();
-showToast('Çıkış yapıldı.');
-});
-langSelect.addEventListener('change', () => {
-const dict = i18n[langSelect.value] || i18n.tr;
-document.querySelectorAll('[data-i18n]').forEach((el) => {
-const key = el.getAttribute('data-i18n');
-if (dict[key]) el.textContent = dict[key];
-});
-refreshAuthUI();
-});
-refreshAuthUI();
-// =========================================================================
-// CAMERA & CANVAS RENDER LOOP
-// =========================================================================
-function updateCanvasSize() {
-canvasEl.width = stageWrapper.clientWidth || 1280;
-canvasEl.height = stageWrapper.clientHeight || 720;
-}
-window.addEventListener('resize', updateCanvasSize);
-async function startCamera() {
-try {
-if (currentStream) currentStream.getTracks().forEach((t) => t.stop());
-currentStream = await navigator.mediaDevices.getUserMedia({
-video: { facingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
-audio: true
-});
-videoEl.srcObject = currentStream;
-await videoEl.play();
-cameraPlaceholder.classList.add('hidden');
-recordBtn.disabled = false;
-showToast('Kamera başlatıldı!', 'fa-video', 'text-emerald-400');
-} catch (err) {
-showToast('Kamera izni verilmedi veya cihaz bulunamadı.', 'fa-triangle-exclamation', 'text-red-400');
-}
-}
-startCameraBtn.addEventListener('click', startCamera);
-switchCameraBtn.addEventListener('click', () => {
-facingMode = facingMode === 'user' ? 'environment' : 'user';
-startCamera();
-});
-function renderFrame() {
-if (videoEl.readyState >= 2) {
-const cw = canvasEl.width;
-const ch = canvasEl.height;
-const vw = videoEl.videoWidth;
-const vh = videoEl.videoHeight;
-panX += (targetPanX - panX) * 0.15;
-panY += (targetPanY - panY) * 0.15;
-const sw = vw / currentZoom;
-const sh = vh / currentZoom;
-const sx = Math.max(0, Math.min(vw - sw, panX * vw - sw / 2));
-const sy = Math.max(0, Math.min(vh - sh, panY * vh - sh / 2));
-ctx.clearRect(0, 0, cw, ch);
-ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, cw, ch);
-if (isPipActive) {
-const pw = cw * 0.32;
-const ph = ch * 0.32;
-ctx.save();
-ctx.strokeStyle = '#26bde2';
-ctx.lineWidth = 3;
-ctx.strokeRect(cw - pw - 14, 14, pw, ph);
-ctx.drawImage(videoEl, sx, sy, sw, sh, cw - pw - 14, 14, pw, ph);
-ctx.restore();
-}
-if (slides.length > 0 && slideOverlayImg.complete && slideOverlayImg.naturalWidth > 0 && !tvTargetBox.classList.contains('hidden')) {
-const sr = stageWrapper.getBoundingClientRect();
-const br = tvTargetBox.getBoundingClientRect();
-const x = ((br.left - sr.left) / sr.width) * cw;
-const y = ((br.top - sr.top) / sr.height) * ch;
-const w = (br.width / sr.width) * cw;
-const h = (br.height / sr.height) * ch;
-ctx.drawImage(slideOverlayImg, x, y, w, h);
-}
-if (!isProUser) {
-ctx.save();
-ctx.font = 'bold 14px Inter, sans-serif';
-ctx.fillStyle = 'rgba(255,255,255,0.65)';
-ctx.fillText('AI TV Zoom • Free', cw - 140, ch - 16);
-ctx.restore();
-}
-}
-requestAnimationFrame(renderFrame);
-}
-// =========================================================================
-// ZOOM, PAN, AI DETECT & LIVE TRACKING
-// =========================================================================
-function syncSliders() {
-zoomSlider.value = currentZoom.toFixed(2);
-zoomSliderVal.textContent = ⁠${currentZoom.toFixed(1)}x⁠;
-zoomBadgeText.textContent = ⁠${currentZoom.toFixed(1)}x⁠;
-zoomLevelOverlay.classList.toggle('hidden', currentZoom <= 1.01);
-panXSlider.value = Math.round(targetPanX * 100);
-panXVal.textContent = ⁠${Math.round(targetPanX * 100)}%⁠;
-panYSlider.value = Math.round(targetPanY * 100);
-panYVal.textContent = ⁠${Math.round(targetPanY * 100)}%⁠;
-}
-zoomSlider.addEventListener('input', (e) => {
-currentZoom = parseFloat(e.target.value);
-syncSliders();
-});
-panXSlider.addEventListener('input', (e) => {
-targetPanX = parseInt(e.target.value, 10) / 100;
-panXVal.textContent = ⁠${e.target.value}%⁠;
-});
-panYSlider.addEventListener('input', (e) => {
-targetPanY = parseInt(e.target.value, 10) / 100;
-panYVal.textContent = ⁠${e.target.value}%⁠;
-});
-resetZoomBtn.addEventListener('click', () => {
-currentZoom = 1.0;
-targetPanX = 0.5;
-targetPanY = 0.5;
-syncSliders();
-});
-aiZoomToggleBtn.addEventListener('click', () => {
-isAiZoomActive = !isAiZoomActive;
-tvTargetBox.classList.toggle('hidden', !isAiZoomActive);
-aiZoomToggleBtn.classList.toggle('border-sky-400', isAiZoomActive);
-});
-pipModeBtn.addEventListener('click', () => {
-isPipActive = !isPipActive;
-pipModeBtn.classList.toggle('border-amber-400', isPipActive);
-});
-focusBoxBtn.addEventListener('click', () => {
-const sr = stageWrapper.getBoundingClientRect();
-const br = tvTargetBox.getBoundingClientRect();
-if (tvTargetBox.classList.contains('hidden')) {
-tvTargetBox.classList.remove('hidden');
-}
-targetPanX = ((br.left - sr.left) + br.width / 2) / sr.width;
-targetPanY = ((br.top - sr.top) + br.height / 2) / sr.height;
-currentZoom = Math.min(3.0, Math.max(1.2, Math.min(sr.width / br.width, sr.height / br.height) * 0.8));
-syncSliders();
-});
-async function ensureCocoModel() {
-if (!cocoModel) {
-aiStatusText.textContent = 'AI Yükleniyor...';
-cocoModel = await cocoSsd.load();
-aiStatusText.textContent = 'AI Hazır';
-}
-}
-aiDetectBtn.addEventListener('click', async () => {
-if (videoEl.readyState < 2) {
-showToast('Önce kamerayı başlatın.', 'fa-video-slash', 'text-amber-400');
-return;
-}
-scanOverlay.classList.remove('hidden');
-try {
-await ensureCocoModel();
-const preds = await cocoModel.detect(videoEl);
-const tv = preds.find((p) => p.class === 'tv' || p.class === 'laptop' || p.class === 'monitor');
-if (tv) {
-const [bx, by, bw, bh] = tv.bbox;
-const vw = videoEl.videoWidth;
-const vh = videoEl.videoHeight;
-tvTargetBox.style.left = ⁠${(bx / vw) * 100}%⁠;
-tvTargetBox.style.top = ⁠${(by / vh) * 100}%⁠;
-tvTargetBox.style.width = ⁠${(bw / vw) * 100}%⁠;
-tvTargetBox.style.height = ⁠${(bh / vh) * 100}%⁠;
-tvTargetBox.classList.remove('hidden');
-targetPanX = (bx + bw / 2) / vw;
-targetPanY = (by + bh / 2) / vh;
-syncSliders();
-showToast('Televizyon / Ekran bulundu!', 'fa-check', 'text-emerald-400');
-} else {
-showToast('Ekran algılanamadı, mavi kutuyu elle yerleştirin.', 'fa-info', 'text-amber-400');
-}
-} catch (e) {
-showToast('AI algılama hatası.', 'fa-triangle-exclamation', 'text-red-400');
-} finally {
-scanOverlay.classList.add('hidden');
-}
-});
-liveTrackBtn.addEventListener('click', async () => {
-isLiveTracking = !isLiveTracking;
-liveTrackBtn.classList.toggle('border-purple-400', isLiveTracking);
-if (isLiveTracking) {
-if (videoEl.readyState < 2) {
-isLiveTracking = false;
-showToast('Önce kamerayı başlatın.', 'fa-video-slash', 'text-amber-400');
-return;
-}
-await ensureCocoModel();
-showToast('Canlı TV Takibi Açık (Boyutunuz korunur)', 'fa-location-crosshairs', 'text-purple-300');
-liveTrackTimer = setInterval(async () => {
-if (!isLiveTracking || videoEl.readyState < 2 || !cocoModel) return;
-const preds = await cocoModel.detect(videoEl);
-const tv = preds.find((p) => p.class === 'tv' || p.class === 'laptop' || p.class === 'monitor');
-if (tv) {
-const [bx, by, bw, bh] = tv.bbox;
-const vw = videoEl.videoWidth;
-const vh = videoEl.videoHeight;
-const cx = (bx + bw / 2) / vw;
-const cy = (by + bh / 2) / vh;
-targetPanX = cx;
-targetPanY = cy;
-const curW = parseFloat(tvTargetBox.style.width) || 38;
-const curH = parseFloat(tvTargetBox.style.height) || 42;
-tvTargetBox.style.left = ⁠${Math.max(0, Math.min(100 - curW, cx * 100 - curW / 2))}%⁠;
-tvTargetBox.style.top = ⁠${Math.max(0, Math.min(100 - curH, cy * 100 - curH / 2))}%⁠;
-tvTargetBox.classList.remove('hidden');
-syncSliders();
-}
-}, 450);
-} else {
-clearInterval(liveTrackTimer);
-showToast('Canlı TV Takibi durduruldu.');
-}
-});
-// =========================================================================
-// SLIDE OVERLAY
-// =========================================================================
-function updateSlideUI() {
-if (slides.length === 0) {
-slideNavControls.classList.add('hidden');
-clearSlideBtn.classList.add('hidden');
-return;
-}
-slideOverlayImg.src = slides[currentSlideIdx];
-slideCounter.textContent = ⁠${currentSlideIdx + 1} / ${slides.length}⁠;
-slideNavControls.classList.remove('hidden');
-clearSlideBtn.classList.remove('hidden');
-tvTargetBox.classList.remove('hidden');
-}
-slideFileInput.addEventListener('change', (e) => {
-const files = Array.from(e.target.files || []);
-if (files.length === 0) return;
-slides = files.map((f) => URL.createObjectURL(f));
-currentSlideIdx = 0;
-updateSlideUI();
-});
-prevSlideBtn.addEventListener('click', () => {
-if (slides.length === 0) return;
-currentSlideIdx = (currentSlideIdx - 1 + slides.length) % slides.length;
-updateSlideUI();
-});
-nextSlideBtn.addEventListener('click', () => {
-if (slides.length === 0) return;
-currentSlideIdx = (currentSlideIdx + 1) % slides.length;
-updateSlideUI();
-});
-clearSlideBtn.addEventListener('click', () => {
-slides = [];
-currentSlideIdx = 0;
-updateSlideUI();
-});
-// =========================================================================
-// PROMPTER CONTROLS
-// =========================================================================
-togglePrompterBtn.addEventListener('click', () => {
-teleprompterBar.classList.toggle('hidden');
-});
-const savedScript = localStorage.getItem('ai_tv_prompter_text');
-if (savedScript) prompterScrollBox.textContent = savedScript;
-prompterEditBtn.addEventListener('click', () => {
-isEditingPrompter = !isEditingPrompter;
-if (isEditingPrompter) {
-prompterTextarea.value = prompterScrollBox.innerText;
-prompterScrollBox.classList.add('hidden');
-prompterTextarea.classList.remove('hidden');
-prompterEditBtn.innerHTML = '<i class="fa-solid fa-floppy-disk text-[10px]"></i> <span>Kaydet</span>';
-} else {
-const val = prompterTextarea.value.trim();
-prompterScrollBox.textContent = val;
-localStorage.setItem('ai_tv_prompter_text', val);
-prompterTextarea.classList.add('hidden');
-prompterScrollBox.classList.remove('hidden');
-prompterEditBtn.innerHTML = '<i class="fa-solid fa-pen-to-square text-[10px]"></i> <span>Metni Düzenle</span>';
-showToast('Konuşma metni kaydedildi!', 'fa-check', 'text-emerald-400');
-}
-});
-prompterSizeSlider.addEventListener('input', (e) => {
-prompterScrollBox.style.fontSize = ⁠${e.target.value}px⁠;
-});
-prompterSpeedSlider.addEventListener('input', () => {
-if (isPrompterScrolling) {
-clearInterval(prompterInterval);
-const speedMs = Math.max(20, 120 - (parseInt(prompterSpeedSlider.value, 10) * 20));
-prompterInterval = setInterval(() => { prompterScrollBox.scrollTop += 1; }, speedMs);
-}
-});
-prompterAutoScrollBtn.addEventListener('click', () => {
-if (isEditingPrompter) return;
-if (isPrompterScrolling) {
-clearInterval(prompterInterval);
-isPrompterScrolling = false;
-prompterAutoScrollBtn.innerHTML = '<i class="fa-solid fa-play text-[9px]"></i> <span>Otomatik Kaydır</span>';
-} else {
-isPrompterScrolling = true;
-prompterAutoScrollBtn.innerHTML = '<i class="fa-solid fa-pause text-[9px]"></i> <span>Durdur</span>';
-const speedMs = Math.max(20, 120 - (parseInt(prompterSpeedSlider.value, 10) * 20));
-prompterInterval = setInterval(() => { prompterScrollBox.scrollTop += 1; }, speedMs);
-}
-});
-prompterResetBtn.addEventListener('click', () => { prompterScrollBox.scrollTop = 0; });
-// =========================================================================
-// VIDEO RECORDING & MODAL
-// =========================================================================
-function formatTime(sec) {
-return ⁠${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}⁠;
-}
-recordBtn.addEventListener('click', () => {
-if (!isRecording) startCountdownAndRecord();
-else stopRecording();
-});
-function startCountdownAndRecord() {
-let count = 3;
-recordBtn.disabled = true;
-countdownText.textContent = count;
-countdownOverlay.classList.remove('hidden');
-const cdInterval = setInterval(() => {
-count--;
-if (count > 0) countdownText.textContent = count;
-else {
-clearInterval(cdInterval);
-countdownOverlay.classList.add('hidden');
-recordBtn.disabled = false;
-startRecording();
-}
-}, 900);
-}
-function startRecording() {
-recordedChunks = [];
-const canvasStream = canvasEl.captureStream(30);
-if (currentStream) {
-const audioTracks = currentStream.getAudioTracks();
-if (audioTracks.length > 0) canvasStream.addTrack(audioTracks[0]);
-}
-mediaRecorder = new MediaRecorder(canvasStream);
-mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) recordedChunks.push(e.data); };
-mediaRecorder.onstop = () => {
-const blob = new Blob(recordedChunks, { type: 'video/webm' });
-lastRecordedBlob = blob;
-const videoUrl = URL.createObjectURL(blob);
-recordedVideoPreview.src = videoUrl;
-downloadVideoLink.href = videoUrl;
-if (navigator.share) shareVideoBtn.classList.remove('hidden');
-previewModal.classList.remove('hidden');
-const key = getCurrentUserKey();
-if (!userVideosMap[key]) userVideosMap[key] = [];
-const limitBytes = (isProUser ? PRO_STORAGE_LIMIT_MB : FREE_STORAGE_LIMIT_MB) * 1024 * 1024;
-const usedBytes = userVideosMap[key].reduce((acc, v) => acc + v.size, 0);
-if (usedBytes + blob.size <= limitBytes) {
-userVideosMap[key].unshift({
-name: ⁠Sunum_${userVideosMap[key].length + 1}.webm⁠,
-date: new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }),
-size: blob.size,
-blob,
-url: videoUrl
-});
-renderSavedVideos();
-showToast('Video hesabınıza kaydedildi!', 'fa-hard-drive', 'text-emerald-400');
-} else {
-showToast('Depolama sınırı doldu! Eski videoları silin veya Pro'ya geçin.', 'fa-triangle-exclamation', 'text-amber-400');
-}
-};
-mediaRecorder.start();
-isRecording = true;
-recSeconds = 0;
-recTimer.textContent = 'REC 00:00';
-recBadge.classList.remove('hidden');
-recBadge.classList.add('inline-flex');
-recordBtnIcon.className = 'fa-solid fa-stop text-xs';
-recordBtnText.textContent = 'Kaydı Durdur';
-recInterval = setInterval(() => {
-recSeconds++;
-recTimer.textContent = ⁠REC ${formatTime(recSeconds)}⁠;
-}, 1000);
-}
-function stopRecording() {
-if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
-isRecording = false;
-clearInterval(recInterval);
-recBadge.classList.add('hidden');
-recBadge.classList.remove('inline-flex');
-recordBtnIcon.className = 'fa-solid fa-circle text-xs';
-recordBtnText.textContent = 'Kaydı Başlat';
-}
-closeModalBtn.addEventListener('click', () => previewModal.classList.add('hidden'));
-discardVideoBtn.addEventListener('click', () => {
-previewModal.classList.add('hidden');
-recordedVideoPreview.src = '';
-});
-shareVideoBtn.addEventListener('click', async () => {
-if (!lastRecordedBlob || !navigator.share) return;
-const file = new File([lastRecordedBlob], 'AI_TV_Sunum.webm', { type: 'video/webm' });
-try { await navigator.share({ title: 'AI TV Sunum Kaydı', files: [file] }); } catch (e) {}
-});
-// =========================================================================
-// DRAG & RESIZE TV BOX
-// =========================================================================
-(function setupTvBoxDragResize() {
-let dragging = false, resizing = false;
-let startX = 0, startY = 0, startL = 0, startT = 0, startW = 0, startH = 0;
-const getPos = (e) => (e.touches ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : { x: e.clientX, y: e.clientY });
-const onDown = (e, mode) => {
-const sr = stageWrapper.getBoundingClientRect();
-const br = tvTargetBox.getBoundingClientRect();
-const p = getPos(e);
-startX = p.x; startY = p.y;
-startL = br.left - sr.left; startT = br.top - sr.top;
-startW = br.width; startH = br.height;
-dragging = mode === 'drag';
-resizing = mode === 'resize';
-e.preventDefault();
-};
-const onMove = (e) => {
-if (!dragging && !resizing) return;
-const sr = stageWrapper.getBoundingClientRect();
-const p = getPos(e);
-const dx = p.x - startX; const dy = p.y - startY;
-if (dragging) {
-const nl = Math.max(0, Math.min(sr.width - startW, startL + dx));
-const nt = Math.max(0, Math.min(sr.height - startH, startT + dy));
-tvTargetBox.style.left = ⁠${(nl / sr.width) * 100}%⁠;
-tvTargetBox.style.top = ⁠${(nt / sr.height) * 100}%⁠;
-} else if (resizing) {
-const nw = Math.max(60, Math.min(sr.width - startL, startW + dx));
-const nh = Math.max(40, Math.min(sr.height - startT, startH + dy));
-tvTargetBox.style.width = ⁠${(nw / sr.width) * 100}%⁠;
-tvTargetBox.style.height = ⁠${(nh / sr.height) * 100}%⁠;
-}
-};
-const onUp = () => { dragging = false; resizing = false; };
-tvTargetBox.addEventListener('mousedown', (e) => { if (e.target !== tvResizeHandle) onDown(e, 'drag'); });
-tvTargetBox.addEventListener('touchstart', (e) => { if (e.target !== tvResizeHandle) onDown(e, 'drag'); }, { passive: false });
-tvResizeHandle.addEventListener('mousedown', (e) => { e.stopPropagation(); onDown(e, 'resize'); });
-tvResizeHandle.addEventListener('touchstart', (e) => { e.stopPropagation(); onDown(e, 'resize'); }, { passive: false });
-window.addEventListener('mousemove', onMove);
-window.addEventListener('touchmove', onMove, { passive: false });
-window.addEventListener('mouseup', onUp);
-window.addEventListener('touchend', onUp);
-})();
-// Start render loop
-window.addEventListener('load', () => {
-updateCanvasSize();
-renderFrame();
-});
-</script>
+<body class="min-h-screen flex flex-col bg-slate-950 text-slate-100 select-none">
+
+  <!-- ===================================================================== -->
+  <!-- ANIMATED WELCOME & LOGIN SCREEN                                       -->
+  <!-- ===================================================================== -->
+  <div id="welcomeScreen" class="fixed inset-0 z-50 flex flex-col items-center justify-center p-4 bg-gradient-to-br from-slate-950 via-slate-900 to-sky-950 transition-all duration-500">
+    <div class="w-full max-w-md bg-slate-900/90 backdrop-blur-xl border border-slate-700/70 rounded-3xl p-6 sm:p-8 shadow-2xl">
+      <div class="flex flex-col items-center text-center mb-6">
+        <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/30 mb-4 animate-float">
+          <i class="fa-solid fa-tv text-2xl text-white"></i>
+        </div>
+        <h1 class="text-2xl font-extrabold tracking-tight text-white">AI TV Zoom & Kayıt</h1>
+        <p class="text-xs sm:text-sm text-slate-400 mt-1">Akıllı TV takibi, düzenlenebilir prompter ve video stüdyosu</p>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Ad Soyad</label>
+          <input id="welcomeNameInput" type="text" placeholder="Örn: Artun" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">E-posta</label>
+          <input id="welcomeEmailInput" type="email" placeholder="ornek@mail.com" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+        </div>
+        <button id="welcomeLoginBtn" type="button" class="w-full py-3 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-bold text-sm shadow-lg shadow-sky-500/25 transition active:scale-[0.98]">
+          <i class="fa-solid fa-right-to-bracket mr-1.5"></i> Giriş Yap & Videolarımı Gör
+        </button>
+        <button id="welcomeGuestBtn" type="button" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs border border-slate-700 transition">
+          Misafir Olarak Devam Et
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- TOP HEADER                                                            -->
+  <!-- ===================================================================== -->
+  <header class="sticky top-0 z-30 bg-slate-900/90 backdrop-blur-md border-b border-slate-800 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-9 h-9 rounded-xl bg-sky-600 flex items-center justify-center shrink-0">
+        <i class="fa-solid fa-tv text-white text-sm"></i>
+      </div>
+      <div class="min-w-0">
+        <h1 class="text-sm sm:text-base font-bold leading-tight truncate" data-i18n="appTitle">AI TV Zoom & Kayıt</h1>
+        <p class="text-[10px] sm:text-xs text-slate-400 truncate" data-i18n="appSubtitle">Sunum & Teleprompter Asistanı</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <span id="aiStatusBadge" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+        <i class="fa-solid fa-microchip text-sky-400"></i> <span id="aiStatusText">AI Hazır</span>
+      </span>
+
+      <select id="langSelect" class="bg-slate-800 text-slate-200 text-xs font-semibold px-2 py-1.5 rounded-lg border border-slate-700 focus:outline-none">
+        <option value="tr">TR</option>
+        <option value="en">EN</option>
+        <option value="de">DE</option>
+      </select>
+
+      <button id="togglePrompterBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+        <i class="fa-solid fa-align-left text-emerald-400"></i>
+        <span class="hidden sm:inline" data-i18n="prompter">Prompter</span>
+      </button>
+
+      <button id="authBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300 text-xs font-semibold flex items-center gap-1.5 transition">
+        <i class="fa-solid fa-user-circle"></i>
+        <span id="authBtnText">Giriş Yap</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- TELEPROMPTER BAR                                                      -->
+  <!-- ===================================================================== -->
+  <div id="teleprompterBar" class="hidden bg-slate-900/95 border-b border-slate-800 px-3 sm:px-5 py-2.5">
+    <div class="max-w-5xl mx-auto">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <div class="flex items-center gap-2">
+          <button id="prompterPlayBtn" type="button" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold flex items-center gap-1">
+            <i class="fa-solid fa-play"></i> <span>Oynat</span>
+          </button>
+          <button id="editPrompterBtn" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1">
+            <i class="fa-solid fa-pen"></i> <span>Metni Düzenle</span>
+          </button>
+          <button id="resetPrompterBtn" type="button" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700">
+            <i class="fa-solid fa-rotate-left"></i>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-3 text-[11px] text-slate-300">
+          <label class="flex items-center gap-1.5">
+            <span>Hız</span>
+            <input id="prompterSpeed" type="range" min="1" max="10" value="3" class="w-16" />
+          </label>
+          <label class="flex items-center gap-1.5">
+            <span>Boyut</span>
+            <input id="prompterFontSize" type="range" min="14" max="34" value="20" class="w-16" />
+          </label>
+          <button id="closePrompterBtn" type="button" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-600/30 text-slate-300 hover:text-rose-300 border border-slate-700" title="Prompter'ı Kapat">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+      </div>
+
+      <div id="prompterScrollArea" class="max-h-32 overflow-y-auto rounded-xl bg-slate-950/90 border border-slate-800 p-3 text-slate-100 leading-relaxed" style="font-size: 20px;">
+        <p id="prompterDisplayText" class="whitespace-pre-wrap"></p>
+      </div>
+
+      <div id="prompterEditArea" class="hidden mt-2 space-y-2">
+        <textarea id="prompterTextarea" rows="4" class="w-full rounded-xl bg-slate-950 border border-slate-700 p-3 text-sm text-white focus:outline-none focus:border-emerald-500" placeholder="Konuşma metninizi buraya yazın..."></textarea>
+        <div class="flex justify-end gap-2">
+          <button id="cancelPrompterEditBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 text-xs font-semibold text-slate-300">İptal</button>
+          <button id="savePrompterTextBtn" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white">Kaydet</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN STUDIO AREA                                                      -->
+  <!-- ===================================================================== -->
+  <main class="flex-1 flex flex-col items-center justify-center p-2 sm:p-4 max-w-6xl w-full mx-auto gap-3">
+
+    <!-- Canvas / Camera Stage -->
+    <div id="stageContainer" class="relative w-full aspect-video bg-slate-900 rounded-2xl overflow-hidden border border-slate-800 shadow-2xl">
+      <video id="cameraVideo" class="hidden" playsinline autoplay muted></video>
+      <canvas id="outputCanvas" class="w-full h-full block bg-slate-950"></canvas>
+
+      <!-- Camera Start Overlay -->
+      <div id="cameraOverlay" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/90 p-6 text-center z-10">
+        <div class="w-16 h-16 rounded-2xl bg-sky-600/20 border border-sky-500/40 flex items-center justify-center mb-4">
+          <i class="fa-solid fa-video text-2xl text-sky-400"></i>
+        </div>
+        <h2 class="text-lg font-bold text-white mb-1" data-i18n="cameraTitle">Kameraya Erişim İzni Gerekli</h2>
+        <p class="text-xs sm:text-sm text-slate-400 max-w-sm mb-5" data-i18n="cameraDesc">
+          Sunumunuzu kaydetmek ve yapay zeka ile televizyon ekranını takip edip büyütmek için kamerayı başlatın.
+        </p>
+        <button id="startCameraBtn" type="button" class="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm shadow-lg shadow-sky-600/30 flex items-center gap-2 transition active:scale-95">
+          <i class="fa-solid fa-camera"></i> <span data-i18n="startCamera">Kamerayı Başlat</span>
+        </button>
+      </div>
+
+      <!-- Recording Indicator -->
+      <div id="recIndicator" class="hidden absolute top-3 left-3 z-20 flex items-center gap-2 px-3 py-1.5 rounded-full bg-rose-600/90 text-white text-xs font-bold shadow-lg">
+        <span class="w-2 h-2 rounded-full bg-white animate-ping"></span>
+        <span id="recTimer">00:00</span>
+      </div>
+
+      <!-- Switch Camera Button -->
+      <button id="switchCamBtn" type="button" class="absolute top-3 right-3 z-20 w-9 h-9 rounded-full bg-slate-900/80 hover:bg-slate-800 border border-slate-700 text-white flex items-center justify-center" title="Kamerayı Değiştir">
+        <i class="fa-solid fa-camera-rotate text-sm"></i>
+      </button>
+    </div>
+
+    <!-- Controls Panel -->
+    <div class="w-full bg-slate-900 border border-slate-800 rounded-2xl p-3 sm:p-4 space-y-3 shadow-xl">
+      <!-- Action Buttons -->
+      <div class="flex flex-wrap items-center justify-center gap-2">
+        <button id="recordBtn" type="button" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white text-xs sm:text-sm font-bold flex items-center gap-2 transition" disabled>
+          <i class="fa-solid fa-circle"></i> <span id="recordBtnText" data-i18n="startRec">Kaydı Başlat</span>
+        </button>
+
+        <button id="aiDetectBtn" type="button" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+          <i class="fa-solid fa-crosshairs"></i> <span data-i18n="aiDetect">AI Ekran Algıla</span>
+        </button>
+
+        <button id="liveTrackBtn" type="button" class="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+          <i class="fa-solid fa-radar"></i> <span id="liveTrackBtnText">Canlı Takip: Kapalı</span>
+        </button>
+
+        <button id="focusBoxBtn" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+          <i class="fa-solid fa-expand"></i> <span>Kutuya Odaklan</span>
+        </button>
+
+        <button id="resetZoomBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition" title="Zoom Sıfırla">
+          <i class="fa-solid fa-rotate-left"></i>
+        </button>
+
+        <label class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 cursor-pointer transition">
+          <i class="fa-solid fa-image"></i> <span>Slayt Ekle</span>
+          <input id="slideUploadInput" type="file" accept="image/*" class="hidden" />
+        </label>
+
+        <button id="clearSlideBtn" type="button" class="hidden px-3 py-2 rounded-xl bg-slate-800 hover:bg-rose-600/30 border border-slate-700 text-rose-300 text-xs font-semibold">
+          Slaytı Kaldır
+        </button>
+      </div>
+
+      <!-- Zoom & Position Sliders -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-800">
+        <div class="space-y-1">
+          <div class="flex justify-between text-[11px] text-slate-400">
+            <span><i class="fa-solid fa-magnifying-glass-plus text-sky-400 mr-1"></i> TV Yakınlaştırma (Zoom)</span>
+            <span id="zoomVal" class="font-bold text-slate-200">1.0x</span>
+          </div>
+          <input id="zoomSlider" type="range" min="1" max="3" step="0.05" value="1" class="w-full" />
+        </div>
+
+        <div class="space-y-1">
+          <div class="flex justify-between text-[11px] text-slate-400">
+            <span><i class="fa-solid fa-arrows-left-right text-sky-400 mr-1"></i> Yatay Odak (X)</span>
+            <span id="panXVal" class="font-bold text-slate-200">50%</span>
+          </div>
+          <input id="panXSlider" type="range" min="0" max="100" step="1" value="50" class="w-full" />
+        </div>
+
+        <div class="space-y-1">
+          <div class="flex justify-between text-[11px] text-slate-400">
+            <span><i class="fa-solid fa-arrows-up-down text-sky-400 mr-1"></i> Dikey Odak (Y)</span>
+            <span id="panYVal" class="font-bold text-slate-200">50%</span>
+          </div>
+          <input id="panYSlider" type="range" min="0" max="100" step="1" value="50" class="w-full" />
+        </div>
+      </div>
+
+      <!-- Tracked Box Size Info -->
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 pt-1">
+        <span><i class="fa-solid fa-circle-info text-purple-400 mr-1"></i> Canlı Takip açıkken seçtiğin <strong>Zoom ve Kutu Boyutu</strong> sabit kalır, sadece TV'nin konumu takip edilir.</span>
+        <div class="flex items-center gap-2">
+          <label class="flex items-center gap-1">Kutu Genişliği:
+            <input id="boxSizeSlider" type="range" min="20" max="80" value="42" class="w-20" />
+          </label>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- AUTH & MY VIDEOS MODAL (WITH STORAGE QUOTA)                           -->
+  <!-- ===================================================================== -->
+  <div id="authModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-3xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-user-shield text-sky-400"></i>
+          <h3 class="font-bold text-base">Hesabım & Videolarım</h3>
+          <span id="planBadge" class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-800 text-slate-300 border border-slate-700">ÜCRETSİZ</span>
+        </div>
+        <button id="closeAuthModalBtn" type="button" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4">
+        <!-- Logged Out View -->
+        <div id="authLoggedOutView" class="space-y-3">
+          <p class="text-xs text-slate-400">Çektiğin videoları oturumunda saklamak ve depolama durumunu görmek için giriş yap.</p>
+          <input id="authNameInput" type="text" placeholder="Ad Soyad" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-500" />
+          <input id="authEmailInput" type="email" placeholder="E-posta" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-500" />
+          <button id="authSubmitBtn" type="button" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm">
+            Oturum Aç
+          </button>
+        </div>
+
+        <!-- Logged In View -->
+        <div id="authLoggedInView" class="hidden space-y-4">
+          <div class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-2xl p-3.5">
+            <div>
+              <p id="profileName" class="font-bold text-sm text-white">-</p>
+              <p id="profileEmail" class="text-xs text-slate-400">-</p>
+            </div>
+            <button id="logoutBtn" type="button" class="px-3 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 text-xs font-semibold">
+              Çıkış Yap
+            </button>
+          </div>
+
+          <!-- Pro Toggle Demo -->
+          <label class="flex items-center justify-between bg-amber-500/10 border border-amber-500/30 rounded-2xl p-3.5 cursor-pointer">
+            <div>
+              <p class="text-xs font-bold text-amber-300"><i class="fa-solid fa-crown mr-1"></i> Pro Modu (Demo)</p>
+              <p class="text-[11px] text-slate-300">Filigranı kaldırır & depolamayı 50 MB yapar.</p>
+            </div>
+            <input id="proToggleCheckbox" type="checkbox" class="w-5 h-5 accent-amber-500" />
+          </label>
+
+          <!-- Storage Quota Bar -->
+          <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3.5 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold text-slate-300"><i class="fa-solid fa-hard-drive text-sky-400 mr-1"></i> Depolama Alanı</span>
+              <span id="storageQuotaText" class="font-bold text-slate-200">0.00 / 10 MB</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+              <div id="storageQuotaBar" class="h-full bg-sky-500 transition-all duration-300" style="width: 0%;"></div>
+            </div>
+          </div>
+
+          <!-- Saved Videos List -->
+          <div class="space-y-2">
+            <h4 class="text-xs font-bold text-slate-300 uppercase tracking-wider">Çektiğim Videolar</h4>
+            <div id="savedVideosList" class="space-y-2">
+              <p class="text-xs text-slate-500 text-center py-4">Henüz kaydedilmiş video yok.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- RECORDED VIDEO PREVIEW MODAL                                          -->
+  <!-- ===================================================================== -->
+  <div id="previewModal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-2xl bg-slate-900 border border-slate-700 rounded-3xl overflow-hidden shadow-2xl">
+      <div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="font-bold text-sm text-white"><i class="fa-solid fa-film text-sky-400 mr-1.5"></i> Kayıt Önizleme</h3>
+        <button id="closeModalBtn" type="button" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="p-4 space-y-3">
+        <video id="recordedVideoPreview" controls class="w-full rounded-xl bg-black max-h-[55vh]"></video>
+        <div class="flex flex-wrap items-center justify-end gap-2">
+          <button id="shareVideoBtn" type="button" class="hidden px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5">
+            <i class="fa-solid fa-share-nodes"></i> Paylaş
+          </button>
+          <a id="downloadVideoLink" download="ai-tv-zoom-kayit.webm" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5">
+            <i class="fa-solid fa-download"></i> İndir
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    // =========================================================================
+    // SAFE STORAGE HELPERS (Prevents errors in iPad Safari Private Mode)
+    // =========================================================================
+    function safeGetItem(key, fallback = null) {
+      try { return localStorage.getItem(key); } catch (e) { return fallback; }
+    }
+    function safeSetItem(key, value) {
+      try { localStorage.setItem(key, value); } catch (e) {}
+    }
+    function safeRemoveItem(key) {
+      try { localStorage.removeItem(key); } catch (e) {}
+    }
+
+    // =========================================================================
+    // I18N DICTIONARY
+    // =========================================================================
+    const i18n = {
+      tr: {
+        appTitle: 'AI TV Zoom & Kayıt',
+        appSubtitle: 'Sunum & Teleprompter Asistanı',
+        prompter: 'Prompter',
+        login: 'Giriş Yap',
+        cameraTitle: 'Kameraya Erişim İzni Gerekli',
+        cameraDesc: 'Sunumunuzu kaydetmek ve yapay zeka ile televizyon ekranını takip edip büyütmek için kamerayı başlatın.',
+        startCamera: 'Kamerayı Başlat',
+        startRec: 'Kaydı Başlat',
+        stopRec: 'Kaydı Durdur',
+        aiDetect: 'AI Ekran Algıla'
+      },
+      en: {
+        appTitle: 'AI TV Zoom & Record',
+        appSubtitle: 'Presentation & Teleprompter Assistant',
+        prompter: 'Prompter',
+        login: 'Sign In',
+        cameraTitle: 'Camera Permission Required',
+        cameraDesc: 'Start the camera to record your presentation and track the TV screen with AI.',
+        startCamera: 'Start Camera',
+        startRec: 'Start Recording',
+        stopRec: 'Stop Recording',
+        aiDetect: 'AI Detect Screen'
+      },
+      de: {
+        appTitle: 'AI TV Zoom & Aufnahme',
+        appSubtitle: 'Präsentations- & Teleprompter-Assistent',
+        prompter: 'Prompter',
+        login: 'Anmelden',
+        cameraTitle: 'Kamerazugriff erforderlich',
+        cameraDesc: 'Starten Sie die Kamera, um Ihre Präsentation aufzunehmen und den TV mit KI zu verfolgen.',
+        startCamera: 'Kamera starten',
+        startRec: 'Aufnahme starten',
+        stopRec: 'Aufnahme stoppen',
+        aiDetect: 'KI Bildschirm erkennen'
+      }
+    };
+
+    // =========================================================================
+    // DOM ELEMENTS
+    // =========================================================================
+    const welcomeScreen = document.getElementById('welcomeScreen');
+    const welcomeNameInput = document.getElementById('welcomeNameInput');
+    const welcomeEmailInput = document.getElementById('welcomeEmailInput');
+    const welcomeLoginBtn = document.getElementById('welcomeLoginBtn');
+    const welcomeGuestBtn = document.getElementById('welcomeGuestBtn');
+
+    const langSelect = document.getElementById('langSelect');
+    const aiStatusText = document.getElementById('aiStatusText');
+    const authBtn = document.getElementById('authBtn');
+    const authBtnText = document.getElementById('authBtnText');
+    const authModal = document.getElementById('authModal');
+    const closeAuthModalBtn = document.getElementById('closeAuthModalBtn');
+    const authLoggedOutView = document.getElementById('authLoggedOutView');
+    const authLoggedInView = document.getElementById('authLoggedInView');
+    const authNameInput = document.getElementById('authNameInput');
+    const authEmailInput = document.getElementById('authEmailInput');
+    const authSubmitBtn = document.getElementById('authSubmitBtn');
+    const profileName = document.getElementById('profileName');
+    const profileEmail = document.getElementById('profileEmail');
+    const logoutBtn = document.getElementById('logoutBtn');
+    const planBadge = document.getElementById('planBadge');
+    const proToggleCheckbox = document.getElementById('proToggleCheckbox');
+    const storageQuotaText = document.getElementById('storageQuotaText');
+    const storageQuotaBar = document.getElementById('storageQuotaBar');
+    const savedVideosList = document.getElementById('savedVideosList');
+
+    const togglePrompterBtn = document.getElementById('togglePrompterBtn');
+    const closePrompterBtn = document.getElementById('closePrompterBtn');
+    const teleprompterBar = document.getElementById('teleprompterBar');
+    const prompterPlayBtn = document.getElementById('prompterPlayBtn');
+    const editPrompterBtn = document.getElementById('editPrompterBtn');
+    const resetPrompterBtn = document.getElementById('resetPrompterBtn');
+    const prompterSpeed = document.getElementById('prompterSpeed');
+    const prompterFontSize = document.getElementById('prompterFontSize');
+    const prompterScrollArea = document.getElementById('prompterScrollArea');
+    const prompterDisplayText = document.getElementById('prompterDisplayText');
+    const prompterEditArea = document.getElementById('prompterEditArea');
+    const prompterTextarea = document.getElementById('prompterTextarea');
+    const cancelPrompterEditBtn = document.getElementById('cancelPrompterEditBtn');
+    const savePrompterTextBtn = document.getElementById('savePrompterTextBtn');
+
+    const cameraVideo = document.getElementById('cameraVideo');
+    const outputCanvas = document.getElementById('outputCanvas');
+    const ctx = outputCanvas.getContext('2d');
+    const cameraOverlay = document.getElementById('cameraOverlay');
+    const startCameraBtn = document.getElementById('startCameraBtn');
+    const switchCamBtn = document.getElementById('switchCamBtn');
+
+    const recIndicator = document.getElementById('recIndicator');
+    const recTimer = document.getElementById('recTimer');
+    const recordBtn = document.getElementById('recordBtn');
+    const recordBtnText = document.getElementById('recordBtnText');
+    const aiDetectBtn = document.getElementById('aiDetectBtn');
+    const liveTrackBtn = document.getElementById('liveTrackBtn');
+    const liveTrackBtnText = document.getElementById('liveTrackBtnText');
+    const focusBoxBtn = document.getElementById('focusBoxBtn');
+    const resetZoomBtn = document.getElementById('resetZoomBtn');
+    const slideUploadInput = document.getElementById('slideUploadInput');
+    const clearSlideBtn = document.getElementById('clearSlideBtn');
+
+    const zoomSlider = document.getElementById('zoomSlider');
+    const zoomVal = document.getElementById('zoomVal');
+    const panXSlider = document.getElementById('panXSlider');
+    const panXVal = document.getElementById('panXVal');
+    const panYSlider = document.getElementById('panYSlider');
+    const panYVal = document.getElementById('panYVal');
+    const boxSizeSlider = document.getElementById('boxSizeSlider');
+
+    const previewModal = document.getElementById('previewModal');
+    const closeModalBtn = document.getElementById('closeModalBtn');
+    const recordedVideoPreview = document.getElementById('recordedVideoPreview');
+    const downloadVideoLink = document.getElementById('downloadVideoLink');
+    const shareVideoBtn = document.getElementById('shareVideoBtn');
+    const toastContainer = document.getElementById('toastContainer');
+
+    // =========================================================================
+    // TOAST HELPER
+    // =========================================================================
+    function showToast(msg, icon = 'fa-circle-info', colorClass = 'text-sky-400') {
+      const el = document.createElement('div');
+      el.className = 'px-4 py-2.5 rounded-xl bg-slate-900/95 border border-slate-700 text-xs font-semibold text-white shadow-xl flex items-center gap-2 transition-all duration-300';
+      el.innerHTML = `<i class="fa-solid ${icon} ${colorClass}"></i><span>${msg}</span>`;
+      toastContainer.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    // =========================================================================
+    // AUTH & USER VIDEO LIBRARY (IN-MEMORY BLOBS + QUOTA)
+    // =========================================================================
+    let currentSessionUser = null;
+    try {
+      currentSessionUser = JSON.parse(safeGetItem('ai_tv_user', 'null') || 'null');
+    } catch (e) {
+      currentSessionUser = null;
+    }
+    let isProUser = safeGetItem('ai_tv_is_pro', 'false') === 'true';
+    const userVideosMap = new Map(); // userKey -> Array<{id, title, url, sizeBytes, date, blob}>
+
+    function getCurrentUserKey() {
+      return currentSessionUser ? (currentSessionUser.email || currentSessionUser.name) : 'guest';
+    }
+    function getQuotaBytes() {
+      return (isProUser ? 50 : 10) * 1024 * 1024;
+    }
+    function getUserVideos() {
+      const key = getCurrentUserKey();
+      if (!userVideosMap.has(key)) userVideosMap.set(key, []);
+      return userVideosMap.get(key);
+    }
+    function renderSavedVideos() {
+      const list = getUserVideos();
+      const totalBytes = list.reduce((acc, v) => acc + v.sizeBytes, 0);
+      const quotaBytes = getQuotaBytes();
+      const totalMB = (totalBytes / (1024 * 1024)).toFixed(2);
+      const quotaMB = isProUser ? 50 : 10;
+      const pct = Math.min(100, (totalBytes / quotaBytes) * 100);
+
+      storageQuotaText.textContent = `${totalMB} / ${quotaMB} MB`;
+      storageQuotaBar.style.width = `${pct}%`;
+      storageQuotaBar.className = 'h-full transition-all duration-300 ' + (pct > 90 ? 'bg-rose-500' : pct > 65 ? 'bg-amber-500' : 'bg-sky-500');
+
+      if (!list.length) {
+        savedVideosList.innerHTML = '<p class="text-xs text-slate-500 text-center py-4">Henüz kaydedilmiş video yok.</p>';
+        return;
+      }
+
+      savedVideosList.innerHTML = '';
+      list.forEach((v) => {
+        const mb = (v.sizeBytes / (1024 * 1024)).toFixed(2);
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl p-2.5';
+        row.innerHTML = `
+          <div class="min-w-0">
+            <p class="text-xs font-bold text-white truncate">${v.title}</p>
+            <p class="text-[10px] text-slate-400">${v.date} • ${mb} MB</p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button data-play="${v.id}" class="px-2.5 py-1 rounded-lg bg-sky-600/20 text-sky-300 text-xs font-semibold hover:bg-sky-600/30">İzle</button>
+            <a href="${v.url}" download="${v.title}.webm" class="px-2.5 py-1 rounded-lg bg-emerald-600/20 text-emerald-300 text-xs font-semibold hover:bg-emerald-600/30">İndir</a>
+            <button data-del="${v.id}" class="px-2 py-1 rounded-lg bg-rose-600/20 text-rose-300 text-xs hover:bg-rose-600/30"><i class="fa-solid fa-trash"></i></button>
+          </div>
+        `;
+        row.querySelector('[data-play]').addEventListener('click', () => {
+          openPreviewModal(v.url, v.blob);
+        });
+        row.querySelector('[data-del]').addEventListener('click', () => {
+          URL.revokeObjectURL(v.url);
+          const idx = list.findIndex((x) => x.id === v.id);
+          if (idx > -1) list.splice(idx, 1);
+          renderSavedVideos();
+          showToast('Video silindi, yer açıldı.', 'fa-trash', 'text-amber-400');
+        });
+        savedVideosList.appendChild(row);
+      });
+    }
+
+    function refreshAuthUI() {
+      isProUser = safeGetItem('ai_tv_is_pro', 'false') === 'true';
+      proToggleCheckbox.checked = isProUser;
+      planBadge.textContent = isProUser ? 'PRO ÜYE' : 'ÜCRETSİZ';
+      planBadge.className = isProUser
+        ? 'px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40'
+        : 'px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-800 text-slate-300 border border-slate-700';
+
+      if (currentSessionUser) {
+        authBtnText.textContent = currentSessionUser.name;
+        profileName.textContent = currentSessionUser.name;
+        profileEmail.textContent = currentSessionUser.email;
+        authLoggedOutView.classList.add('hidden');
+        authLoggedInView.classList.remove('hidden');
+        renderSavedVideos();
+      } else {
+        authBtnText.textContent = (i18n[langSelect.value] || i18n.tr).login;
+        authLoggedOutView.classList.remove('hidden');
+        authLoggedInView.classList.add('hidden');
+      }
+    }
+
+    function dismissWelcomeScreen() {
+      welcomeScreen.classList.add('welcome-hidden');
+      welcomeScreen.style.display = 'none';
+      welcomeScreen.classList.add('hidden');
+    }
+
+    welcomeLoginBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      const name = welcomeNameInput.value.trim() || 'Kullanıcı';
+      const email = welcomeEmailInput.value.trim() || 'kullanici@aitvzoom.app';
+      currentSessionUser = { name, email };
+      safeSetItem('ai_tv_user', JSON.stringify(currentSessionUser));
+      refreshAuthUI();
+      dismissWelcomeScreen();
+      authModal.classList.remove('hidden');
+      showToast(`Hoş geldin, ${name}!`, 'fa-circle-check', 'text-emerald-400');
+    });
+
+    welcomeGuestBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      dismissWelcomeScreen();
+      showToast('Misafir modunda başlatıldı.', 'fa-user', 'text-sky-400');
+    });
+
+    authBtn.addEventListener('click', () => {
+      refreshAuthUI();
+      authModal.classList.remove('hidden');
+    });
+    closeAuthModalBtn.addEventListener('click', () => authModal.classList.add('hidden'));
+    authSubmitBtn.addEventListener('click', () => {
+      const name = authNameInput.value.trim() || 'Kullanıcı';
+      const email = authEmailInput.value.trim() || 'kullanici@aitvzoom.app';
+      currentSessionUser = { name, email };
+      safeSetItem('ai_tv_user', JSON.stringify(currentSessionUser));
+      refreshAuthUI();
+      showToast(`Hoş geldin, ${name}!`, 'fa-circle-check', 'text-emerald-400');
+    });
+    proToggleCheckbox.addEventListener('change', (e) => {
+      isProUser = e.target.checked;
+      safeSetItem('ai_tv_is_pro', String(isProUser));
+      refreshAuthUI();
+      showToast(isProUser ? 'Filigran kaldırıldı & 50 MB aktif (Pro)' : 'Ücretsiz mod aktif (10 MB & Filigran)', 'fa-crown', 'text-amber-400');
+    });
+    logoutBtn.addEventListener('click', () => {
+      currentSessionUser = null;
+      safeRemoveItem('ai_tv_user');
+      refreshAuthUI();
+      showToast('Çıkış yapıldı.');
+    });
+
+    // Language switch
+    function applyLanguage(lang) {
+      const dict = i18n[lang] || i18n.tr;
+      document.querySelectorAll('[data-i18n]').forEach((el) => {
+        const key = el.getAttribute('data-i18n');
+        if (dict[key]) el.textContent = dict[key];
+      });
+      if (!currentSessionUser) authBtnText.textContent = dict.login;
+    }
+    langSelect.addEventListener('change', (e) => applyLanguage(e.target.value));
+
+    // =========================================================================
+    // TELEPROMPTER
+    // =========================================================================
+    const defaultPrompterText = 'Merhaba! Bu alana kendi sunum veya konuşma metninizi yazabilirsiniz.\n\nSağ üstteki "Metni Düzenle" butonuna basıp metni değiştirin, "Oynat" ile otomatik kaydırmayı başlatın.';
+    let savedPrompterText = safeGetItem('ai_tv_prompter_text', defaultPrompterText) || defaultPrompterText;
+    prompterDisplayText.textContent = savedPrompterText;
+    prompterTextarea.value = savedPrompterText;
+
+    let prompterInterval = null;
+    togglePrompterBtn.addEventListener('click', () => teleprompterBar.classList.toggle('hidden'));
+    closePrompterBtn.addEventListener('click', () => {
+      teleprompterBar.classList.add('hidden');
+      stopPrompter();
+    });
+
+    function stopPrompter() {
+      if (prompterInterval) {
+        clearInterval(prompterInterval);
+        prompterInterval = null;
+      }
+      prompterPlayBtn.innerHTML = '<i class="fa-solid fa-play"></i> <span>Oynat</span>';
+    }
+
+    prompterPlayBtn.addEventListener('click', () => {
+      if (prompterInterval) {
+        stopPrompter();
+      } else {
+        prompterPlayBtn.innerHTML = '<i class="fa-solid fa-pause"></i> <span>Duraklat</span>';
+        prompterInterval = setInterval(() => {
+          const speed = Number(prompterSpeed.value) * 0.6;
+          prompterScrollArea.scrollTop += speed;
+        }, 40);
+      }
+    });
+
+    resetPrompterBtn.addEventListener('click', () => {
+      prompterScrollArea.scrollTop = 0;
+    });
+    prompterFontSize.addEventListener('input', (e) => {
+      prompterScrollArea.style.fontSize = `${e.target.value}px`;
+    });
+    editPrompterBtn.addEventListener('click', () => {
+      stopPrompter();
+      prompterTextarea.value = prompterDisplayText.textContent;
+      prompterScrollArea.classList.add('hidden');
+      prompterEditArea.classList.remove('hidden');
+    });
+    cancelPrompterEditBtn.addEventListener('click', () => {
+      prompterEditArea.classList.add('hidden');
+      prompterScrollArea.classList.remove('hidden');
+    });
+    savePrompterTextBtn.addEventListener('click', () => {
+      const txt = prompterTextarea.value.trim() || defaultPrompterText;
+      prompterDisplayText.textContent = txt;
+      safeSetItem('ai_tv_prompter_text', txt);
+      prompterEditArea.classList.add('hidden');
+      prompterScrollArea.classList.remove('hidden');
+      showToast('Prompter metni kaydedildi!', 'fa-check', 'text-emerald-400');
+    });
+
+    // =========================================================================
+    // CAMERA, ZOOM, SLIDE OVERLAY & AI TRACKING STATE
+    // =========================================================================
+    let currentStream = null;
+    let facingMode = 'environment';
+    let slideImage = null;
+
+    let zoom = 1.0;
+    let panX = 0.5; // 0..1
+    let panY = 0.5; // 0..1
+    let targetPanX = 0.5;
+    let targetPanY = 0.5;
+
+    // User-controlled tracking box (center 0..1, width/height 0..1)
+    let tvBox = { cx: 0.5, cy: 0.5, w: 0.42, h: 0.42, visible: true };
+    let cocoModel = null;
+    let liveTrackActive = false;
+    let liveTrackTimer = null;
+
+    function updateCanvasSize() {
+      const rect = outputCanvas.getBoundingClientRect();
+      const w = Math.max(640, Math.round(rect.width || 1280));
+      const h = Math.round((w * 9) / 16);
+      if (outputCanvas.width !== w || outputCanvas.height !== h) {
+        outputCanvas.width = w;
+        outputCanvas.height = h;
+      }
+    }
+    window.addEventListener('resize', updateCanvasSize);
+    updateCanvasSize();
+
+    async function startCamera() {
+      try {
+        if (currentStream) {
+          currentStream.getTracks().forEach((t) => t.stop());
+        }
+        currentStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: true
+        });
+        cameraVideo.srcObject = currentStream;
+        await cameraVideo.play();
+        cameraOverlay.classList.add('hidden');
+        recordBtn.disabled = false;
+        showToast('Kamera başlatıldı!', 'fa-video', 'text-emerald-400');
+      } catch (err) {
+        showToast('Kamera erişimi reddedildi veya kullanılamıyor.', 'fa-triangle-exclamation', 'text-rose-400');
+      }
+    }
+
+    startCameraBtn.addEventListener('click', startCamera);
+    switchCamBtn.addEventListener('click', () => {
+      facingMode = facingMode === 'environment' ? 'user' : 'environment';
+      if (currentStream) startCamera();
+    });
+
+    // Sliders
+    zoomSlider.addEventListener('input', (e) => {
+      zoom = parseFloat(e.target.value);
+      zoomVal.textContent = `${zoom.toFixed(1)}x`;
+    });
+    panXSlider.addEventListener('input', (e) => {
+      panX = parseFloat(e.target.value) / 100;
+      targetPanX = panX;
+      panXVal.textContent = `${e.target.value}%`;
+    });
+    panYSlider.addEventListener('input', (e) => {
+      panY = parseFloat(e.target.value) / 100;
+      targetPanY = panY;
+      panYVal.textContent = `${e.target.value}%`;
+    });
+    boxSizeSlider.addEventListener('input', (e) => {
+      const ratio = parseFloat(e.target.value) / 100;
+      tvBox.w = ratio;
+      tvBox.h = ratio;
+    });
+    resetZoomBtn.addEventListener('click', () => {
+      zoom = 1; panX = 0.5; panY = 0.5; targetPanX = 0.5; targetPanY = 0.5;
+      zoomSlider.value = '1'; zoomVal.textContent = '1.0x';
+      panXSlider.value = '50'; panXVal.textContent = '50%';
+      panYSlider.value = '50'; panYVal.textContent = '50%';
+    });
+    focusBoxBtn.addEventListener('click', () => {
+      targetPanX = tvBox.cx;
+      targetPanY = tvBox.cy;
+      panX = tvBox.cx;
+      panY = tvBox.cy;
+      zoom = Math.max(1.5, Math.min(2.6, 0.85 / Math.max(0.25, tvBox.w)));
+      zoomSlider.value = String(zoom.toFixed(2));
+      zoomVal.textContent = `${zoom.toFixed(1)}x`;
+      panXSlider.value = String(Math.round(panX * 100));
+      panYSlider.value = String(Math.round(panY * 100));
+      panXVal.textContent = `${Math.round(panX * 100)}%`;
+      panYVal.textContent = `${Math.round(panY * 100)}%`;
+    });
+
+    // Slide overlay
+    slideUploadInput.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const img = new Image();
+      img.onload = () => {
+        slideImage = img;
+        clearSlideBtn.classList.remove('hidden');
+        showToast('Slayt eklendi!', 'fa-image', 'text-amber-400');
+      };
+      img.src = URL.createObjectURL(file);
+    });
+    clearSlideBtn.addEventListener('click', () => {
+      slideImage = null;
+      slideUploadInput.value = '';
+      clearSlideBtn.classList.add('hidden');
+    });
+
+    // Load COCO-SSD model lazily
+    async function ensureModel() {
+      if (cocoModel) return cocoModel;
+      aiStatusText.textContent = 'AI Yükleniyor...';
+      showToast('Yapay zeka modeli yükleniyor...', 'fa-microchip', 'text-sky-400');
+      cocoModel = await cocoSsd.load();
+      aiStatusText.textContent = 'AI Hazır';
+      return cocoModel;
+    }
+
+    async function detectTVOnce(keepUserSize = false) {
+      if (!cameraVideo.videoWidth) return;
+      const model = await ensureModel();
+      const predictions = await model.detect(cameraVideo);
+      const tvPred = predictions
+        .filter((p) => ['tv', 'laptop', 'monitor', 'cell phone'].includes(p.class) && p.score > 0.35)
+        .sort((a, b) => b.score - a.score)[0];
+
+      if (tvPred) {
+        const [x, y, w, h] = tvPred.bbox;
+        const vw = cameraVideo.videoWidth;
+        const vh = cameraVideo.videoHeight;
+        tvBox.cx = (x + w / 2) / vw;
+        tvBox.cy = (y + h / 2) / vh;
+        if (!keepUserSize) {
+          tvBox.w = Math.max(0.2, Math.min(0.85, w / vw));
+          tvBox.h = Math.max(0.2, Math.min(0.85, h / vh));
+          boxSizeSlider.value = String(Math.round(tvBox.w * 100));
+        }
+        targetPanX = tvBox.cx;
+        targetPanY = tvBox.cy;
+        return true;
+      }
+      return false;
+    }
+
+    aiDetectBtn.addEventListener('click', async () => {
+      const found = await detectTVOnce(false);
+      if (found) showToast('TV ekranı algılandı!', 'fa-crosshairs', 'text-emerald-400');
+      else showToast('Ekran bulunamadı, tekrar deneyin.', 'fa-circle-info', 'text-amber-400');
+    });
+
+    liveTrackBtn.addEventListener('click', async () => {
+      if (liveTrackActive) {
+        liveTrackActive = false;
+        clearInterval(liveTrackTimer);
+        liveTrackTimer = null;
+        liveTrackBtnText.textContent = 'Canlı Takip: Kapalı';
+        showToast('Canlı takip kapatıldı.');
+      } else {
+        if (!cameraVideo.videoWidth) {
+          showToast('Önce kamerayı başlatın.', 'fa-video', 'text-amber-400');
+          return;
+        }
+        await ensureModel();
+        liveTrackActive = true;
+        liveTrackBtnText.textContent = 'Canlı Takip: Açık';
+        showToast('Canlı takip aktif (boyutun sabit kalır).', 'fa-radar', 'text-purple-400');
+        liveTrackTimer = setInterval(() => {
+          if (liveTrackActive) detectTVOnce(true); // keep user's box size & zoom!
+        }, 650);
+      }
+    });
+
+    // Main Render Loop
+    function renderFrame() {
+      // Smoothly interpolate pan toward target for gimbal effect
+      panX += (targetPanX - panX) * 0.14;
+      panY += (targetPanY - panY) * 0.14;
+
+      const cw = outputCanvas.width;
+      const ch = outputCanvas.height;
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(0, 0, cw, ch);
+
+      if (cameraVideo.readyState >= 2 && cameraVideo.videoWidth > 0) {
+        const vw = cameraVideo.videoWidth;
+        const vh = cameraVideo.videoHeight;
+        const cropW = vw / zoom;
+        const cropH = vh / zoom;
+        const sx = Math.max(0, Math.min(vw - cropW, panX * vw - cropW / 2));
+        const sy = Math.max(0, Math.min(vh - cropH, panY * vh - cropH / 2));
+
+        ctx.drawImage(cameraVideo, sx, sy, cropW, cropH, 0, 0, cw, ch);
+
+        // Draw slide overlay in top-right if uploaded
+        if (slideImage) {
+          const sw = cw * 0.28;
+          const sh = sw * (slideImage.height / slideImage.width);
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+          ctx.lineWidth = 2;
+          ctx.drawImage(slideImage, cw - sw - 16, 16, sw, sh);
+          ctx.strokeRect(cw - sw - 16, 16, sw, sh);
+          ctx.restore();
+        }
+
+        // Draw tracking box overlay (only when not recording or subtle)
+        if (tvBox.visible && !isRecording) {
+          const bx = ((tvBox.cx - tvBox.w / 2) * vw - sx) * (cw / cropW);
+          const by = ((tvBox.cy - tvBox.h / 2) * vh - sy) * (ch / cropH);
+          const bw = tvBox.w * vw * (cw / cropW);
+          const bh = tvBox.h * vh * (ch / cropH);
+          ctx.save();
+          ctx.strokeStyle = liveTrackActive ? '#a855f7' : '#38bdf8';
+          ctx.lineWidth = 3;
+          ctx.setLineDash([8, 6]);
+          ctx.strokeRect(bx, by, bw, bh);
+          ctx.restore();
+        }
+
+        // Free tier watermark
+        if (!isProUser) {
+          ctx.save();
+          ctx.font = 'bold 14px sans-serif';
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+          ctx.textAlign = 'right';
+          ctx.fillText('AI TV Zoom • Free', cw - 16, ch - 16);
+          ctx.restore();
+        }
+      }
+      requestAnimationFrame(renderFrame);
+    }
+    requestAnimationFrame(renderFrame);
+
+    // =========================================================================
+    // VIDEO RECORDING & PREVIEW MODAL
+    // =========================================================================
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let isRecording = false;
+    let recStartTime = 0;
+    let recTimerInterval = null;
+    let lastRecordedBlob = null;
+
+    function openPreviewModal(url, blob = null) {
+      lastRecordedBlob = blob;
+      recordedVideoPreview.src = url;
+      downloadVideoLink.href = url;
+      if (navigator.share && blob) {
+        shareVideoBtn.classList.remove('hidden');
+      } else {
+        shareVideoBtn.classList.add('hidden');
+      }
+      previewModal.classList.remove('hidden');
+    }
+
+    closeModalBtn.addEventListener('click', () => {
+      previewModal.classList.add('hidden');
+      recordedVideoPreview.pause();
+    });
+
+    shareVideoBtn.addEventListener('click', async () => {
+      if (!lastRecordedBlob || !navigator.share) return;
+      try {
+        const file = new File([lastRecordedBlob], 'ai-tv-zoom.webm', { type: 'video/webm' });
+        await navigator.share({ files: [file], title: 'AI TV Zoom Kayıt' });
+      } catch (e) {}
+    });
+
+    recordBtn.addEventListener('click', () => {
+      if (!isRecording) startRecording();
+      else stopRecording();
+    });
+
+    function startRecording() {
+      const stream = outputCanvas.captureStream(30);
+      if (currentStream) {
+        currentStream.getAudioTracks().forEach((t) => stream.addTrack(t));
+      }
+      recordedChunks = [];
+      mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+      };
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(recordedChunks, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+
+        // Save to user's video library if quota allows
+        const list = getUserVideos();
+        const usedBytes = list.reduce((acc, v) => acc + v.sizeBytes, 0);
+        if (usedBytes + blob.size <= getQuotaBytes()) {
+          list.unshift({
+            id: String(Date.now()),
+            title: `Kayıt #${list.length + 1}`,
+            url,
+            sizeBytes: blob.size,
+            date: new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }),
+            blob
+          });
+          if (currentSessionUser) renderSavedVideos();
+          showToast('Video oturumuna kaydedildi!', 'fa-circle-check', 'text-emerald-400');
+        } else {
+          showToast('Depolama sınırına ulaşıldı! Eski videoları sil veya Pro moda geç.', 'fa-triangle-exclamation', 'text-amber-400');
+        }
+        openPreviewModal(url, blob);
+      };
+
+      mediaRecorder.start();
+      isRecording = true;
+      recStartTime = Date.now();
+      recIndicator.classList.remove('hidden');
+      recordBtnText.textContent = (i18n[langSelect.value] || i18n.tr).stopRec;
+      recordBtn.classList.replace('bg-rose-600', 'bg-slate-700');
+
+      recTimerInterval = setInterval(() => {
+        const sec = Math.floor((Date.now() - recStartTime) / 1000);
+        const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+        const ss = String(sec % 60).padStart(2, '0');
+        recTimer.textContent = `${mm}:${ss}`;
+      }, 500);
+    }
+
+    function stopRecording() {
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        mediaRecorder.stop();
+      }
+      isRecording = false;
+      clearInterval(recTimerInterval);
+      recIndicator.classList.add('hidden');
+      recordBtnText.textContent = (i18n[langSelect.value] || i18n.tr).startRec;
+      recordBtn.classList.replace('bg-slate-700', 'bg-rose-600');
+    }
+
+    // Initialize UI
+    refreshAuthUI();
+  </script>
 </body>
 </html>
